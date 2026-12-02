@@ -4,7 +4,7 @@ export type GameId = 'Genel' | 'CS2' | 'Valorant' | 'PUBG' | 'LoL';
 
 export type PriceSegment = 'Bütçe Dostu' | 'Orta-Üst' | 'Amiral Gemisi' | 'Espor Elit';
 
-export type ActiveTab = 'analyzer' | 'compare' | 'pros';
+export type ActiveTab = 'home' | 'analyzer' | 'compare' | 'pros';
 
 export interface BaseEquipment {
   id: string;

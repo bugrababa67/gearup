@@ -28,6 +28,7 @@ interface AnalyzerModuleProps {
   selectedGame: GameId;
   onGameChange: (game: GameId) => void;
   selectedEquipmentId: string;
+  initialSearchQuery?: string;
   onSelectEquipment: (id: string) => void;
   onCompareWithItem: (item: BaseEquipment) => void;
   onJumpToPro: (game: Exclude<GameId, 'Genel'>, nickname: string) => void;
@@ -211,11 +212,12 @@ export function AnalyzerModule({
   selectedGame,
   onGameChange,
   selectedEquipmentId,
+  initialSearchQuery = '',
   onSelectEquipment,
   onCompareWithItem,
   onJumpToPro,
 }: AnalyzerModuleProps) {
-  const [searchInput, setSearchInput] = useState('');
+  const [searchInput, setSearchInput] = useState(initialSearchQuery);
   const deferredSearchInput = useDeferredValue(searchInput);
   const [categoryFilter, setCategoryFilter] = useState<'all' | EquipmentCategory>('all');
   const [activeFeatureIds, setActiveFeatureIds] = useState<string[]>([]);

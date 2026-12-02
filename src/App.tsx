@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnalyzerModule } from './components/AnalyzerModule';
 import { CompareModule } from './components/CompareModule';
+import { HomeModule } from './components/HomeModule';
 import { Navbar } from './components/Navbar';
 import { ProPlayersModule } from './components/ProPlayersModule';
 import { EQUIPMENT_DATA } from './data/equipmentData';
@@ -9,7 +10,7 @@ import type { ActiveTab, BaseEquipment, GameId, ProPlayer } from './types';
 import { fetchExternalCatalog, mergeEquipmentCatalogs } from './utils/catalogLoader';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('analyzer');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [selectedGame, setSelectedGame] = useState<GameId>('CS2');
 
   // Start immediately with curated local items, then hydrate asynchronously with public/data/catalog.json
@@ -48,6 +49,8 @@ export default function App() {
 
   // Module 1 state
   const [selectedEquipmentId, setSelectedEquipmentId] = useState<string>('razer-viper-v3-pro');
+  const [analyzerSearchSeed, setAnalyzerSearchSeed] = useState<string>('');
+  const [analyzerModuleKey, setAnalyzerModuleKey] = useState<number>(0);
 
   // Module 2 state (2 empty slots initially for 1v1 comparison)
   const [compareSlots, setCompareSlots] = useState<(string | null)[]>([null, null]);
@@ -59,6 +62,24 @@ export default function App() {
   const [proModuleKey, setProModuleKey] = useState<number>(0);
 
   const activeCompareCount = compareSlots.filter(Boolean).length;
+
+  const handleQuickAnalyzeFromHome = (itemId: string | null, querySeed: string) => {
+    if (itemId) {
+      setSelectedEquipmentId(itemId);
+    }
+    setAnalyzerSearchSeed(querySeed);
+    setAnalyzerModuleKey((k) => k + 1);
+    setActiveTab('analyzer');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleViewAllProsFromHome = (game: Exclude<GameId, 'Genel'>) => {
+    setProFilterGame(game);
+    setProSearchSeed('');
+    setProModuleKey((k) => k + 1);
+    setActiveTab('pros');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleCompareWithItem = (item: BaseEquipment) => {
     setCompareSlots([item.id, null]);
@@ -72,6 +93,8 @@ export default function App() {
   const handleAnalyzeFromPro = (itemId: string, game: GameId) => {
     setSelectedGame(game);
     setSelectedEquipmentId(itemId);
+    setAnalyzerSearchSeed('');
+    setAnalyzerModuleKey((k) => k + 1);
     setActiveTab('analyzer');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -94,24 +117,47 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleTabChange = (tab: ActiveTab) => {
+    if (tab === 'pros') {
+      setProSearchSeed('');
+      setProModuleKey((k) => k + 1);
+    }
+    setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <div className="min-h-screen bg-[#090a0c] text-[#f3f4f6] flex flex-col">
       <Navbar
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={handleTabChange}
         selectedGame={selectedGame}
         onGameChange={setSelectedGame}
         compareCount={activeCompareCount}
       />
 
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 sm:px-6 py-5">
+        {activeTab === 'home' && (
+          <HomeModule
+            equipmentList={equipmentList}
+            categoryTotals={categoryTotals}
+            selectedGame={selectedGame}
+            onNavigate={handleTabChange}
+            onQuickAnalyze={handleQuickAnalyzeFromHome}
+            onViewAllPros={handleViewAllProsFromHome}
+            onJumpToPro={handleJumpToPro}
+          />
+        )}
+
         {activeTab === 'analyzer' && (
           <AnalyzerModule
+            key={analyzerModuleKey}
             equipmentList={equipmentList}
             catalogStatus={catalogStatus}
             selectedGame={selectedGame}
             onGameChange={setSelectedGame}
             selectedEquipmentId={selectedEquipmentId}
+            initialSearchQuery={analyzerSearchSeed}
             onSelectEquipment={setSelectedEquipmentId}
             onCompareWithItem={handleCompareWithItem}
             onJumpToPro={handleJumpToPro}
@@ -127,6 +173,8 @@ export default function App() {
             onCompareSlotsChange={setCompareSlots}
             onAnalyzeItem={(id) => {
               setSelectedEquipmentId(id);
+              setAnalyzerSearchSeed('');
+              setAnalyzerModuleKey((k) => k + 1);
               setActiveTab('analyzer');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
