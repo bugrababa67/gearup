@@ -1,10 +1,8 @@
 export type EquipmentCategory = 'mouse' | 'keyboard' | 'headset' | 'monitor';
 
-export type GameId = 'Genel' | 'CS2' | 'Valorant' | 'PUBG' | 'LoL';
-
 export type PriceSegment = 'Bütçe Dostu' | 'Orta-Üst' | 'Amiral Gemisi' | 'Espor Elit';
 
-export type ActiveTab = 'home' | 'analyzer' | 'compare' | 'pros';
+export type ActiveTab = 'home' | 'finder' | 'analyzer' | 'compare';
 
 export interface BaseEquipment {
   id: string;
@@ -14,7 +12,7 @@ export interface BaseEquipment {
   priceSegment: PriceSegment;
   priceRangeTR: string;
   releaseYear: number;
-  proUsagePercent: number; // % of pros using in its category
+  proUsagePercent: number;
   tagline: string;
   highlights: string[];
   accentColor: string;
@@ -51,9 +49,7 @@ export interface BaseEquipment {
     motionTech?: string;
   };
   /**
-   * Raw hardware capability metrics (0.0 - 10.0) measured independently of game weighting.
-   * The scoringEngine combines these with raw specs (weight, Hz, Rapid Trigger, etc.)
-   * and applies game-specific weight profiles.
+   * Raw hardware capability metrics (0.0 - 10.0) used by the scoring engine.
    */
   rawMetrics: {
     m1: number;
@@ -70,7 +66,7 @@ export interface SubScore {
   key: string;
   label: string;
   score: number; // 0.0 - 10.0 (1 decimal)
-  weight: number; // 0 - 100 percentage for selected game
+  weight: number; // 0 - 100 percentage
   note: string;
 }
 
@@ -83,29 +79,7 @@ export interface ScoreResult {
   borderClass: string;
   hexColor: string;
   subScores: SubScore[];
-  gameVerdict: string;
+  verdict: string;
   pros: string[];
   cons: string[];
-}
-
-export interface ProPlayer {
-  id: string;
-  nickname: string;
-  realName: string;
-  countryCode: string;
-  countryName: string;
-  team: string;
-  game: Exclude<GameId, 'Genel'>;
-  role: string;
-  achievements: string;
-  inGameSettings: {
-    label: string;
-    value: string;
-  }[];
-  gear: {
-    mouseId: string;
-    keyboardId: string;
-    headsetId: string;
-    monitorId: string;
-  };
 }

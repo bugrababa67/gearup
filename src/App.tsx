@@ -1,17 +1,54 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnalyzerModule } from './components/AnalyzerModule';
 import { CompareModule } from './components/CompareModule';
+import { FavoritesDrawer } from './components/FavoritesDrawer';
+import { FinderModule } from './components/FinderModule';
 import { HomeModule } from './components/HomeModule';
 import { Navbar } from './components/Navbar';
-import { ProPlayersModule } from './components/ProPlayersModule';
 import { EQUIPMENT_DATA } from './data/equipmentData';
-import { PRO_PLAYERS_DATA } from './data/proPlayersData';
-import type { ActiveTab, BaseEquipment, GameId, ProPlayer } from './types';
+import { useFavorites } from './hooks/useFavorites';
+import type { ActiveTab, BaseEquipment } from './types';
 import { fetchExternalCatalog, mergeEquipmentCatalogs } from './utils/catalogLoader';
 
+function readInitialUrlState(): { tab: ActiveTab; compareSlots: [string | null, string | null] } {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get('tab');
+    const v1 = params.get('v1')?.trim() || null;
+    const v2 = params.get('v2')?.trim() || null;
+
+    if (tabParam === 'compare' || v1 || v2) {
+      return {
+        tab: 'compare',
+        compareSlots: [v1, v2],
+      };
+    }
+    if (tabParam === 'finder' || tabParam === 'analyzer' || tabParam === 'home') {
+      return {
+        tab: tabParam,
+        compareSlots: [null, null],
+      };
+    }
+  } catch {
+    // Ignore invalid URL environments
+  }
+  return { tab: 'home', compareSlots: [null, null] };
+}
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('home');
-  const [selectedGame, setSelectedGame] = useState<GameId>('CS2');
+  const initialUrl = useMemo(() => readInitialUrlState(), []);
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialUrl.tab);
+  const [isFavoritesOpen, setIsFavoritesOpen] = useState(false);
+
+  const {
+    favoriteIds,
+    count: favoritesCount,
+    isFavorite,
+    toggleFavorite,
+    removeFavorite,
+    clearFavorites,
+  } = useFavorites();
 
   // Start immediately with curated local items, then hydrate asynchronously with public/data/catalog.json
   const [equipmentList, setEquipmentList] = useState<BaseEquipment[]>(EQUIPMENT_DATA);
@@ -47,21 +84,35 @@ export default function App() {
     return counts;
   }, [equipmentList]);
 
-  // Module 1 state
+  // Analyzer state
   const [selectedEquipmentId, setSelectedEquipmentId] = useState<string>('razer-viper-v3-pro');
   const [analyzerSearchSeed, setAnalyzerSearchSeed] = useState<string>('');
   const [analyzerModuleKey, setAnalyzerModuleKey] = useState<number>(0);
 
-  // Module 2 state (2 empty slots initially for 1v1 comparison)
-  const [compareSlots, setCompareSlots] = useState<(string | null)[]>([null, null]);
+  // Compare state (2 slots — seeded from URL params if opened via shareable link)
+  const [compareSlots, setCompareSlots] = useState<(string | null)[]>(initialUrl.compareSlots);
   const [compareBanner, setCompareBanner] = useState<string | null>(null);
 
-  // Module 3 state (Defaults to CS2; no "all" tab)
-  const [proFilterGame, setProFilterGame] = useState<Exclude<GameId, 'Genel'>>('CS2');
-  const [proSearchSeed, setProSearchSeed] = useState<string>('');
-  const [proModuleKey, setProModuleKey] = useState<number>(0);
-
   const activeCompareCount = compareSlots.filter(Boolean).length;
+
+  // Keep URL query params synced with 2-item comparison for instant sharing
+  useEffect(() => {
+    const slot0 = compareSlots[0] ?? null;
+    const slot1 = compareSlots[1] ?? null;
+
+    if (activeTab === 'compare' && slot0 && slot1) {
+      const params = new URLSearchParams();
+      params.set('tab', 'compare');
+      params.set('v1', slot0);
+      params.set('v2', slot1);
+      const nextUrl = `${window.location.pathname}?${params.toString()}`;
+      if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+        window.history.replaceState(null, '', nextUrl);
+      }
+    } else if (window.location.search) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  }, [activeTab, compareSlots]);
 
   const handleQuickAnalyzeFromHome = (itemId: string | null, querySeed: string) => {
     if (itemId) {
@@ -73,11 +124,11 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleViewAllProsFromHome = (game: Exclude<GameId, 'Genel'>) => {
-    setProFilterGame(game);
-    setProSearchSeed('');
-    setProModuleKey((k) => k + 1);
-    setActiveTab('pros');
+  const handleAnalyzeItem = (id: string) => {
+    setSelectedEquipmentId(id);
+    setAnalyzerSearchSeed('');
+    setAnalyzerModuleKey((k) => k + 1);
+    setActiveTab('analyzer');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -90,38 +141,14 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleAnalyzeFromPro = (itemId: string, game: GameId) => {
-    setSelectedGame(game);
-    setSelectedEquipmentId(itemId);
-    setAnalyzerSearchSeed('');
-    setAnalyzerModuleKey((k) => k + 1);
-    setActiveTab('analyzer');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleCompareProEquipment = (item: BaseEquipment, pro: ProPlayer) => {
-    setSelectedGame(pro.game);
-    setCompareSlots([item.id, null]);
-    setCompareBanner(
-      `${pro.nickname} (${pro.team}) oyuncusunun kullandığı ${item.name} 1. slota eklendi — 2. slottan kendi ekipmanını seçerek ${pro.game} 1v1 kıyaslamasını başlat.`
-    );
+  const handleComparePair = (id1: string, id2: string) => {
+    setCompareSlots([id1, id2]);
+    setCompareBanner(null);
     setActiveTab('compare');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleJumpToPro = (game: Exclude<GameId, 'Genel'>, nickname: string) => {
-    setProFilterGame(game);
-    setProSearchSeed(nickname);
-    setProModuleKey((k) => k + 1);
-    setActiveTab('pros');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   const handleTabChange = (tab: ActiveTab) => {
-    if (tab === 'pros') {
-      setProSearchSeed('');
-      setProModuleKey((k) => k + 1);
-    }
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -131,9 +158,9 @@ export default function App() {
       <Navbar
         activeTab={activeTab}
         onTabChange={handleTabChange}
-        selectedGame={selectedGame}
-        onGameChange={setSelectedGame}
         compareCount={activeCompareCount}
+        favoritesCount={favoritesCount}
+        onOpenFavorites={() => setIsFavoritesOpen(true)}
       />
 
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 sm:px-6 py-5">
@@ -141,11 +168,21 @@ export default function App() {
           <HomeModule
             equipmentList={equipmentList}
             categoryTotals={categoryTotals}
-            selectedGame={selectedGame}
+            isFavorite={isFavorite}
+            onToggleFavorite={toggleFavorite}
             onNavigate={handleTabChange}
             onQuickAnalyze={handleQuickAnalyzeFromHome}
-            onViewAllPros={handleViewAllProsFromHome}
-            onJumpToPro={handleJumpToPro}
+          />
+        )}
+
+        {activeTab === 'finder' && (
+          <FinderModule
+            equipmentList={equipmentList}
+            isFavorite={isFavorite}
+            onToggleFavorite={toggleFavorite}
+            onAnalyzeItem={handleAnalyzeItem}
+            onCompareWithItem={handleCompareWithItem}
+            onComparePair={handleComparePair}
           />
         )}
 
@@ -154,47 +191,39 @@ export default function App() {
             key={analyzerModuleKey}
             equipmentList={equipmentList}
             catalogStatus={catalogStatus}
-            selectedGame={selectedGame}
-            onGameChange={setSelectedGame}
             selectedEquipmentId={selectedEquipmentId}
             initialSearchQuery={analyzerSearchSeed}
+            isFavorite={isFavorite}
+            onToggleFavorite={toggleFavorite}
             onSelectEquipment={setSelectedEquipmentId}
             onCompareWithItem={handleCompareWithItem}
-            onJumpToPro={handleJumpToPro}
           />
         )}
 
         {activeTab === 'compare' && (
           <CompareModule
             equipmentList={equipmentList}
-            selectedGame={selectedGame}
-            onGameChange={setSelectedGame}
             compareSlots={compareSlots}
             onCompareSlotsChange={setCompareSlots}
-            onAnalyzeItem={(id) => {
-              setSelectedEquipmentId(id);
-              setAnalyzerSearchSeed('');
-              setAnalyzerModuleKey((k) => k + 1);
-              setActiveTab('analyzer');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            isFavorite={isFavorite}
+            onToggleFavorite={toggleFavorite}
+            onAnalyzeItem={handleAnalyzeItem}
             compareContextBanner={compareBanner}
             onDismissBanner={() => setCompareBanner(null)}
           />
         )}
-
-        {activeTab === 'pros' && (
-          <ProPlayersModule
-            key={proModuleKey}
-            equipmentList={equipmentList}
-            selectedGame={selectedGame}
-            initialGameFilter={proFilterGame}
-            initialSearch={proSearchSeed}
-            onAnalyzeEquipment={handleAnalyzeFromPro}
-            onCompareProEquipment={handleCompareProEquipment}
-          />
-        )}
       </main>
+
+      <FavoritesDrawer
+        isOpen={isFavoritesOpen}
+        onClose={() => setIsFavoritesOpen(false)}
+        favoriteIds={favoriteIds}
+        equipmentList={equipmentList}
+        onRemoveFavorite={removeFavorite}
+        onClearFavorites={clearFavorites}
+        onAnalyzeItem={handleAnalyzeItem}
+        onComparePair={handleComparePair}
+      />
 
       <footer className="border-t border-[#2d313a] bg-[#111318] py-4">
         <div className="mx-auto max-w-[1440px] px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#7c8494]">
@@ -202,10 +231,10 @@ export default function App() {
             <span className="font-bold text-white">
               GEARLAB <span className="text-[#ff5500]">TR</span>
             </span>{' '}
-            — Oyun Bazlı Ekipman Analiz &amp; Karşılaştırma Veritabanı
+            — Oyuncu Ekipman Analiz &amp; Karşılaştırma Veritabanı
           </div>
           <div className="font-mono tabular-nums text-[#9aa1b0]">
-            {categoryTotals.all.toLocaleString('tr-TR')} Donanım ({categoryTotals.mouse.toLocaleString('tr-TR')} Mouse · {categoryTotals.keyboard.toLocaleString('tr-TR')} Klavye · {categoryTotals.headset.toLocaleString('tr-TR')} Kulaklık · {categoryTotals.monitor.toLocaleString('tr-TR')} Monitör) · {PRO_PLAYERS_DATA.length} Esporcu
+            {categoryTotals.all.toLocaleString('tr-TR')} Donanım ({categoryTotals.mouse.toLocaleString('tr-TR')} Mouse · {categoryTotals.keyboard.toLocaleString('tr-TR')} Klavye · {categoryTotals.headset.toLocaleString('tr-TR')} Kulaklık · {categoryTotals.monitor.toLocaleString('tr-TR')} Monitör)
           </div>
         </div>
       </footer>

@@ -32,6 +32,33 @@ const CATEGORY_SEGMENT_FALLBACKS: Record<EquipmentCategory, Record<PriceSegment,
   },
 };
 
+const CATEGORY_SEGMENT_MIDPOINTS: Record<EquipmentCategory, Record<PriceSegment, number>> = {
+  mouse: {
+    'Bütçe Dostu': 1450,
+    'Orta-Üst': 3000,
+    'Amiral Gemisi': 5000,
+    'Espor Elit': 6800,
+  },
+  keyboard: {
+    'Bütçe Dostu': 2000,
+    'Orta-Üst': 4000,
+    'Amiral Gemisi': 7000,
+    'Espor Elit': 10500,
+  },
+  headset: {
+    'Bütçe Dostu': 1700,
+    'Orta-Üst': 4100,
+    'Amiral Gemisi': 7600,
+    'Espor Elit': 12000,
+  },
+  monitor: {
+    'Bütçe Dostu': 5800,
+    'Orta-Üst': 12000,
+    'Amiral Gemisi': 23000,
+    'Espor Elit': 40000,
+  },
+};
+
 function roundToNearest50(value: number): number {
   return Math.max(250, Math.round(value / 50) * 50);
 }
@@ -44,6 +71,62 @@ export type PricedEquipment = BaseEquipment & {
   priceUsd?: number;
   price?: number;
 };
+
+const numericPriceCache = new WeakMap<BaseEquipment, number>();
+
+/**
+ * Extracts a single representative numeric price in Turkish Lira (₺) for budget filtering
+ * and Value/Performance (F/P) score calculations. Cached per equipment object for <1ms scans.
+ */
+export function getNumericEstimatedPriceTR(equipment: PricedEquipment): number {
+  const cached = numericPriceCache.get(equipment);
+  if (cached !== undefined) return cached;
+
+  let result: number | null = null;
+  const rawTR = equipment.priceRangeTR?.trim();
+
+  // 1. Parse TL numbers from priceRangeTR (e.g. "6.400 ₺ – 7.200 ₺" -> 6800)
+  if (rawTR && rawTR.includes('₺')) {
+    const matches = rawTR.match(/\d[\d.]*/g);
+    if (matches && matches.length > 0) {
+      const nums = matches
+        .map((m) => Number(m.replace(/\./g, '')))
+        .filter((n) => Number.isFinite(n) && n >= 100);
+      if (nums.length >= 2) {
+        result = Math.round((nums[0] + nums[1]) / 2);
+      } else if (nums.length === 1) {
+        result = nums[0];
+      }
+    }
+  }
+
+  // 2. Fallback to USD price conversion
+  if (result === null) {
+    let usdValue: number | null = null;
+    if (typeof equipment.priceUsd === 'number' && Number.isFinite(equipment.priceUsd) && equipment.priceUsd > 0) {
+      usdValue = equipment.priceUsd;
+    } else if (typeof equipment.price === 'number' && Number.isFinite(equipment.price) && equipment.price > 0) {
+      usdValue = equipment.price;
+    } else if (rawTR && rawTR.includes('$')) {
+      const match = rawTR.replace(/,/g, '').match(/(\d+(?:\.\d+)?)/);
+      if (match) {
+        const parsed = Number(match[1]);
+        if (Number.isFinite(parsed) && parsed > 0) usdValue = parsed;
+      }
+    }
+    if (usdValue !== null) {
+      result = roundToNearest50(usdValue * TR_USD_MARKET_MULTIPLIER);
+    }
+  }
+
+  // 3. Fallback by category & price segment
+  if (result === null) {
+    result = CATEGORY_SEGMENT_MIDPOINTS[equipment.category]?.[equipment.priceSegment] ?? 2100;
+  }
+
+  numericPriceCache.set(equipment, result);
+  return result;
+}
 
 /**
  * Returns a realistic estimated Turkish Lira (₺) market price or range for any equipment item:

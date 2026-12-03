@@ -2,6 +2,8 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ExternalLink,
+  Heart,
+  Link2,
   Lock,
   Plus,
   RefreshCw,
@@ -9,10 +11,9 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import type { BaseEquipment, EquipmentCategory, GameId } from '../types';
+import type { BaseEquipment, EquipmentCategory } from '../types';
 import {
   CATEGORY_LABELS,
-  GAMES,
   calculateEquipmentScore,
   calculateFastOverallScore,
   getScoreStyling,
@@ -25,6 +26,7 @@ import {
 } from '../utils/searchEquipment';
 import { EquipmentArtwork } from './EquipmentArtwork';
 import { ScorePill, ScoreRing } from './ScoreBadge';
+import { SpecTooltipText } from './SpecTooltip';
 
 const MAX_MODAL_RESULTS = 20;
 
@@ -40,10 +42,10 @@ const MODAL_CATEGORY_TABS: { id: ModalCategoryFilter; label: string }[] = [
 
 interface CompareModuleProps {
   equipmentList: BaseEquipment[];
-  selectedGame: GameId;
-  onGameChange: (game: GameId) => void;
   compareSlots: (string | null)[];
   onCompareSlotsChange: (slots: (string | null)[]) => void;
+  isFavorite: (id: string) => boolean;
+  onToggleFavorite: (id: string) => void;
   onAnalyzeItem: (id: string) => void;
   compareContextBanner: string | null;
   onDismissBanner: () => void;
@@ -52,7 +54,7 @@ interface CompareModuleProps {
 interface SpecRow {
   label: string;
   getDisplay: (item: BaseEquipment) => string;
-  getNumeric?: (item: BaseEquipment, game: GameId) => number | null;
+  getNumeric?: (item: BaseEquipment) => number | null;
   higherIsBetter?: boolean;
   mono?: boolean;
 }
@@ -70,10 +72,7 @@ function getSpecRowsForCategory(category: EquipmentCategory): SpecRow[] {
       {
         label: 'Ağırlık',
         getDisplay: (i) => `${i.specs.weightGrams ?? '-'} g`,
-        getNumeric: (i, game) => {
-          const w = i.specs.weightGrams ?? 80;
-          return game === 'CS2' || game === 'Valorant' || game === 'Genel' ? w : null;
-        },
+        getNumeric: (i) => i.specs.weightGrams ?? 80,
         higherIsBetter: false,
         mono: true,
       },
@@ -104,8 +103,7 @@ function getSpecRowsForCategory(category: EquipmentCategory): SpecRow[] {
       {
         label: 'Yan / Ekstra Tuş',
         getDisplay: (i) => `${i.specs.sideButtonsCount ?? 2} tuş`,
-        getNumeric: (i, game) =>
-          game === 'PUBG' || game === 'LoL' ? (i.specs.sideButtonsCount ?? 2) : null,
+        getNumeric: (i) => i.specs.sideButtonsCount ?? 2,
         higherIsBetter: true,
         mono: true,
       },
@@ -113,13 +111,6 @@ function getSpecRowsForCategory(category: EquipmentCategory): SpecRow[] {
         label: 'Pil Ömrü',
         getDisplay: (i) => (i.specs.batteryHours ? `${i.specs.batteryHours} saat` : 'Kablolu'),
         getNumeric: (i) => i.specs.batteryHours ?? 0,
-        higherIsBetter: true,
-        mono: true,
-      },
-      {
-        label: 'Esporcu Kullanımı',
-        getDisplay: (i) => `%${i.proUsagePercent}`,
-        getNumeric: (i) => i.proUsagePercent,
         higherIsBetter: true,
         mono: true,
       },
@@ -173,13 +164,6 @@ function getSpecRowsForCategory(category: EquipmentCategory): SpecRow[] {
       {
         label: 'Bağlantı',
         getDisplay: (i) => i.specs.connection,
-      },
-      {
-        label: 'Esporcu Kullanımı',
-        getDisplay: (i) => `%${i.proUsagePercent}`,
-        getNumeric: (i) => i.proUsagePercent,
-        higherIsBetter: true,
-        mono: true,
       },
       {
         label: 'Fiyat Segmenti',
@@ -267,8 +251,7 @@ function getSpecRowsForCategory(category: EquipmentCategory): SpecRow[] {
     {
       label: 'Çözünürlük',
       getDisplay: (i) => i.specs.resolution ?? '-',
-      getNumeric: (i, game) => {
-        if (game !== 'PUBG' && game !== 'LoL' && game !== 'Genel') return null;
+      getNumeric: (i) => {
         const res = i.specs.resolution ?? '1920x1080';
         const h = Number(res.split('x')[1]) || 1080;
         return h;
@@ -288,13 +271,6 @@ function getSpecRowsForCategory(category: EquipmentCategory): SpecRow[] {
       higherIsBetter: true,
     },
     {
-      label: 'Esporcu Kullanımı',
-      getDisplay: (i) => `%${i.proUsagePercent}`,
-      getNumeric: (i) => i.proUsagePercent,
-      higherIsBetter: true,
-      mono: true,
-    },
-    {
       label: 'Fiyat Segmenti',
       getDisplay: (i) => `${i.priceSegment} (${i.priceRangeTR})`,
       getNumeric: (i) => PRICE_RANK[i.priceSegment],
@@ -307,7 +283,6 @@ function getSpecRowsForCategory(category: EquipmentCategory): SpecRow[] {
 interface EquipmentPickerModalProps {
   slotIndex: 0 | 1;
   equipmentList: BaseEquipment[];
-  selectedGame: GameId;
   lockedCategory: EquipmentCategory | null;
   excludeId: string | null;
   currentSlotId: string | null;
@@ -318,7 +293,6 @@ interface EquipmentPickerModalProps {
 function EquipmentPickerModal({
   slotIndex,
   equipmentList,
-  selectedGame,
   lockedCategory,
   excludeId,
   currentSlotId,
@@ -378,7 +352,7 @@ function EquipmentPickerModal({
       if (excludeId && item.id === excludeId) continue;
       if (!matchesEquipmentTokens(item, tokens)) continue;
 
-      const overall = calculateFastOverallScore(item, selectedGame);
+      const overall = calculateFastOverallScore(item);
       let relevance = 0;
       if (normQuery) {
         const normName = getNormalizedEquipmentName(item);
@@ -392,15 +366,14 @@ function EquipmentPickerModal({
 
     matched.sort((a, b) => {
       if (b.relevance !== a.relevance) return b.relevance - a.relevance;
-      if (b.overall !== a.overall) return b.overall - a.overall;
-      return b.item.proUsagePercent - a.item.proUsagePercent;
+      return b.overall - a.overall;
     });
 
     return {
       totalMatches: matched.length,
       results: matched.slice(0, MAX_MODAL_RESULTS),
     };
-  }, [equipmentList, effectiveQuery, activeCategory, excludeId, selectedGame]);
+  }, [equipmentList, effectiveQuery, activeCategory, excludeId]);
 
   useEffect(() => {
     setHighlightedIdx(0);
@@ -535,7 +508,7 @@ function EquipmentPickerModal({
                   : `${totalMatches.toLocaleString('tr-TR')} ürün listeleniyor`}
               </span>
               <span>
-                <strong className="text-[#cbd5e1] font-semibold">{selectedGame}</strong> puanına göre sıralı ·{' '}
+                Genel puana göre sıralı ·{' '}
                 <span className="font-mono text-[#9aa1b0]">ESC</span> kapat
               </span>
             </div>
@@ -665,15 +638,25 @@ function EquipmentPickerModal({
 
 export function CompareModule({
   equipmentList,
-  selectedGame,
-  onGameChange,
   compareSlots,
   onCompareSlotsChange,
+  isFavorite,
+  onToggleFavorite,
   onAnalyzeItem,
   compareContextBanner,
   onDismissBanner,
 }: CompareModuleProps) {
   const [activeModalSlot, setActiveModalSlot] = useState<0 | 1 | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   // Strictly enforce 2 slots
   const twoSlots: [string | null, string | null] = [
@@ -696,10 +679,10 @@ export function CompareModule({
       if (!item) return null;
       return {
         item,
-        score: calculateEquipmentScore(item, selectedGame),
+        score: calculateEquipmentScore(item),
       };
     });
-  }, [twoSlots[0], twoSlots[1], equipmentById, selectedGame]);
+  }, [twoSlots[0], twoSlots[1], equipmentById]);
 
   const leftEntry = resolvedSlots[0];
   const rightEntry = resolvedSlots[1];
@@ -724,6 +707,36 @@ export function CompareModule({
   const handleClearAll = () => {
     onCompareSlotsChange([null, null]);
     onDismissBanner();
+  };
+
+  const handleCopyShareLink = async () => {
+    if (!twoSlots[0] || !twoSlots[1]) return;
+    const params = new URLSearchParams();
+    params.set('tab', 'compare');
+    params.set('v1', twoSlots[0]);
+    params.set('v2', twoSlots[1]);
+    const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = shareUrl;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+
+    setCopiedLink(true);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedLink(false);
+    }, 2000);
   };
 
   const specRows = useMemo(
@@ -771,8 +784,8 @@ export function CompareModule({
         </div>
       )}
 
-      {/* Top Bar: Title + Active Game Selector + Reset */}
-      <section className="rounded-lg border border-[#2d313a] bg-[#15171c] px-4 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      {/* Top Bar: Title + Category Lock + Share Link + Reset */}
+      <section className="rounded-lg border border-[#2d313a] bg-[#15171c] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="border-l-[3px] border-[#ff5500] pl-2.5 text-sm font-bold text-white">
             Ekipman Karşılaştırma
@@ -785,26 +798,30 @@ export function CompareModule({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-0.5 rounded-md border border-[#2d313a] bg-[#090a0c] p-1">
-            {GAMES.map((g) => {
-              const active = selectedGame === g.id;
-              return (
-                <button
-                  key={g.id}
-                  type="button"
-                  onClick={() => onGameChange(g.id)}
-                  className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#ff5500] text-white'
-                      : 'text-[#8c94a6] hover:bg-[#1e2128] hover:text-white'
-                  }`}
-                >
-                  {g.label}
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {canCompare && (
+            <button
+              type="button"
+              onClick={handleCopyShareLink}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                copiedLink
+                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-400'
+                  : 'border-[#ff5500]/50 bg-[#ff5500]/12 text-[#ff7733] hover:bg-[#ff5500] hover:text-white hover:border-[#ff5500]'
+              }`}
+            >
+              {copiedLink ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  <span>Kopyalandı ✓</span>
+                </>
+              ) : (
+                <>
+                  <Link2 className="h-3.5 w-3.5" />
+                  <span>Linki Kopyala</span>
+                </>
+              )}
+            </button>
+          )}
 
           {hasAnySelected && (
             <button
@@ -880,7 +897,7 @@ export function CompareModule({
                   </span>
                   {isLeader ? (
                     <span className="rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-400 tabular-nums">
-                      {selectedGame} LİDERİ (+{comparedPair.scoreDiff.toFixed(1)})
+                      PERFORMANS LİDERİ (+{comparedPair.scoreDiff.toFixed(1)})
                     </span>
                   ) : isTie ? (
                     <span className="rounded border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 font-mono text-[11px] font-bold text-sky-400">
@@ -894,6 +911,19 @@ export function CompareModule({
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavorite(item.id)}
+                    aria-label={isFavorite(item.id) ? `${item.name} favorilerden çıkar` : `${item.name} favorilere ekle`}
+                    title={isFavorite(item.id) ? 'Favorilerden çıkar' : 'Favorilere ekle'}
+                    className={`inline-flex h-7 w-7 items-center justify-center rounded border transition-colors cursor-pointer ${
+                      isFavorite(item.id)
+                        ? 'border-[#ff5500] bg-[#ff5500]/15 text-[#ff5500]'
+                        : 'border-[#2d313a] bg-[#1e2128] text-[#9aa1b0] hover:border-[#4b5262] hover:text-white'
+                    }`}
+                  >
+                    <Heart className={`h-3.5 w-3.5 ${isFavorite(item.id) ? 'fill-[#ff5500]' : ''}`} />
+                  </button>
                   <button
                     type="button"
                     onClick={() => setActiveModalSlot(slotIdx)}
@@ -955,10 +985,10 @@ export function CompareModule({
       {canCompare && leftEntry && rightEntry && comparedPair && activeCategory && (
         <>
           {/* 1v1 Head-to-Head Tug-of-War Sub-Score Bars */}
-          <section className="rounded-lg border border-[#2d313a] bg-[#15171c] overflow-hidden">
-            <div className="border-b border-[#2d313a] bg-[#1e2128] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <section className="rounded-lg border border-[#2d313a] bg-[#15171c]">
+            <div className="rounded-t-lg border-b border-[#2d313a] bg-[#1e2128] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <h2 className="border-l-[3px] border-[#ff5500] pl-2.5 text-sm font-bold text-white">
-                {selectedGame} Kafa Kafaya Alt Kırılım Kıyaslaması
+                Kafa Kafaya Alt Kırılım Kıyaslaması
               </h2>
               <div className="flex items-center gap-3 text-xs font-semibold">
                 <span className="truncate max-w-[180px] text-white">{leftEntry.item.name}</span>
@@ -1009,7 +1039,7 @@ export function CompareModule({
                       {/* Center Criterion Axis */}
                       <div className="flex flex-col items-center text-center px-2 py-1.5 rounded-md border border-[#2d313a] bg-[#1e2128]">
                         <span className="text-xs font-bold text-white leading-tight">
-                          {leftSub.label}
+                          <SpecTooltipText text={leftSub.label} />
                         </span>
                         <div className="mt-1 flex items-center gap-1.5">
                           <span className="font-mono text-[10px] font-semibold text-[#8c94a6] tabular-nums">
@@ -1063,14 +1093,14 @@ export function CompareModule({
           </section>
 
           {/* 2-Column Technical Specifications Table */}
-          <section className="rounded-lg border border-[#2d313a] bg-[#15171c] overflow-hidden">
-            <div className="border-b border-[#2d313a] bg-[#1e2128] px-4 py-3">
+          <section className="rounded-lg border border-[#2d313a] bg-[#15171c]">
+            <div className="rounded-t-lg border-b border-[#2d313a] bg-[#1e2128] px-4 py-3">
               <h2 className="border-l-[3px] border-[#ff5500] pl-2.5 text-sm font-bold text-white">
                 Teknik Özellik Karşılaştırması ({CATEGORY_LABELS[activeCategory]})
               </h2>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto sm:overflow-visible">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[#2d313a] bg-[#111318] text-xs text-[#9aa1b0]">
@@ -1083,7 +1113,7 @@ export function CompareModule({
                   {specRows.map((row) => {
                     const pair = [leftEntry, rightEntry];
                     const nums = row.getNumeric
-                      ? pair.map((e) => row.getNumeric!(e.item, selectedGame))
+                      ? pair.map((e) => row.getNumeric!(e.item))
                       : null;
                     const validNums = nums?.filter((n): n is number => n !== null) ?? [];
                     const bestNum =
@@ -1097,7 +1127,7 @@ export function CompareModule({
                     return (
                       <tr key={row.label} className="hover:bg-[#1a1d24] transition-colors">
                         <td className="py-3 px-4 font-medium text-[#9aa1b0] whitespace-nowrap">
-                          {row.label}
+                          <SpecTooltipText text={row.label} />
                         </td>
                         {pair.map((entry, idx) => {
                           const val = nums ? nums[idx] : null;
@@ -1110,10 +1140,14 @@ export function CompareModule({
                               {isWinnerCell ? (
                                 <span className="inline-flex items-center gap-1.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-emerald-400 font-semibold">
                                   <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                                  <span>{row.getDisplay(entry.item)}</span>
+                                  <span>
+                                    <SpecTooltipText text={row.getDisplay(entry.item)} />
+                                  </span>
                                 </span>
                               ) : (
-                                <span className="text-[#e2e8f0]">{row.getDisplay(entry.item)}</span>
+                                <span className="text-[#e2e8f0]">
+                                  <SpecTooltipText text={row.getDisplay(entry.item)} />
+                                </span>
                               )}
                             </td>
                           );
@@ -1130,7 +1164,7 @@ export function CompareModule({
           <section className="rounded-lg border border-[#2d313a] border-l-[3px] border-l-emerald-400 bg-[#15171c] p-5 space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-                {selectedGame} İçin Kazanan ve Neden?
+                Karşılaştırma Sonucu &amp; Kazanan
               </span>
               <span className="rounded border border-[#2d313a] bg-[#1e2128] px-2 py-0.5 font-mono text-xs font-bold tabular-nums text-white">
                 {comparedPair.winner.score.overall.toFixed(1)} vs{' '}
@@ -1140,8 +1174,8 @@ export function CompareModule({
 
             {comparedPair.scoreDiff === 0 ? (
               <h3 className="text-base sm:text-lg font-bold text-white">
-                {comparedPair.winner.item.name} ve {comparedPair.runnerUp.item.name} — {selectedGame}{' '}
-                İçin Başa Baş ({comparedPair.winner.score.overall.toFixed(1)} / 10)
+                {comparedPair.winner.item.name} ve {comparedPair.runnerUp.item.name} — Başa Baş (
+                {comparedPair.winner.score.overall.toFixed(1)} / 10)
               </h3>
             ) : (
               <h3 className="text-base sm:text-lg font-bold text-white">
@@ -1153,7 +1187,7 @@ export function CompareModule({
             )}
 
             <p className="text-xs sm:text-sm text-[#e2e8f0] leading-relaxed">
-              {comparedPair.winner.score.gameVerdict}{' '}
+              {comparedPair.winner.score.verdict}{' '}
               {comparedPair.winnerBestCategories.length > 0 && (
                 <>
                   Özellikle{' '}
@@ -1191,7 +1225,6 @@ export function CompareModule({
         <EquipmentPickerModal
           slotIndex={activeModalSlot}
           equipmentList={equipmentList}
-          selectedGame={selectedGame}
           lockedCategory={modalLockedCategory}
           excludeId={modalExcludeId}
           currentSlotId={twoSlots[activeModalSlot]}

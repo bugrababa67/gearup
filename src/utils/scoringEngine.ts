@@ -1,12 +1,5 @@
-import type { BaseEquipment, EquipmentCategory, GameId, ScoreResult, SubScore } from '../types';
-
-export const GAMES: { id: GameId; label: string; shortDesc: string }[] = [
-  { id: 'Genel', label: 'Genel', shortDesc: 'Dengeli donanım ve çok amaçlı performans ağırlığı' },
-  { id: 'CS2', label: 'CS2', shortDesc: '<60g hız, 4K-8K Hz, Rapid Trigger & 360-540Hz netlik' },
-  { id: 'Valorant', label: 'Valorant', shortDesc: 'Mikro aim hassasiyeti, Rapid Trigger & anlık tepki' },
-  { id: 'PUBG', label: 'PUBG', shortDesc: 'Geniş ses sahnesi, 1440p uzak görüş & dayanıklılık' },
-  { id: 'LoL', label: 'LoL', shortDesc: 'Tıklama ömrü, yan tuş/F-tuş ergonomisi & maraton konfor' },
-];
+import type { BaseEquipment, EquipmentCategory, ScoreResult, SubScore } from '../types';
+import { getNumericEstimatedPriceTR } from './priceHelper';
 
 export const CATEGORY_LABELS: Record<EquipmentCategory, string> = {
   mouse: 'Mouse',
@@ -84,256 +77,113 @@ interface NumericScoreBreakdown {
   overall: number;
 }
 
-function computeMouseNumbers(item: BaseEquipment, game: GameId): NumericScoreBreakdown {
-  const s = item.specs;
+function computeMouseNumbers(item: BaseEquipment): NumericScoreBreakdown {
   const r = item.rawMetrics;
-  const weight = s.weightGrams ?? 70;
-  const hz = s.pollingRateHz ?? 1000;
-  const clicks = s.clickLifespanM ?? 60;
-  const sideBtns = s.sideButtonsCount ?? 2;
-
-  const isTacFPS = game === 'CS2' || game === 'Valorant';
-  const isSurvival = game === 'PUBG';
-  const isMoba = game === 'LoL';
-
-  let s1 = r.m1;
-  if (isTacFPS && r.m1 >= 9.5) s1 += 0.2;
-  if (isTacFPS && r.m1 < 8.6) s1 -= 0.4;
-  s1 = round1(clamp(s1));
-
-  let s2 = r.m2;
-  if (isTacFPS) {
-    if (weight <= 55) s2 += 0.4;
-    else if (weight <= 63) s2 += 0.2;
-    else if (weight >= 95) s2 -= 1.6;
-    else if (weight >= 75) s2 -= 0.7;
-  } else if (isSurvival) {
-    if (s.shape === 'Ergonomik') s2 += 0.6;
-    if (weight >= 95) s2 += 0.5;
-    if (weight <= 42) s2 -= 0.6;
-  } else if (isMoba) {
-    if (s.shape === 'Ergonomik') s2 += 0.7;
-    if (weight >= 95) s2 += 0.8;
-    if (weight <= 42) s2 -= 0.8;
-  }
-  s2 = round1(clamp(s2));
-
-  let s3 = r.m3;
-  if (isTacFPS) {
-    if (hz >= 8000) s3 += 0.3;
-    else if (hz >= 4000) s3 += 0.1;
-    else if (hz <= 1000) s3 -= 0.9;
-  } else if (isMoba) {
-    if (hz <= 1000 && hz >= 500) s3 += 0.3;
-  }
-  s3 = round1(clamp(s3));
-
-  let s4 = r.m4;
-  if (isMoba && clicks >= 85) s4 += 0.4;
-  if (isSurvival && weight >= 60) s4 += 0.2;
-  if ((isSurvival || isMoba) && weight <= 42) s4 -= 0.6;
-  s4 = round1(clamp(s4));
-
-  let s5 = r.m5;
-  if ((isSurvival || isMoba) && sideBtns >= 4) s5 += 0.3;
-  if (isTacFPS && sideBtns >= 4) s5 -= 0.4;
-  s5 = round1(clamp(s5));
-
-  let w1 = 25, w2 = 25, w3 = 20, w4 = 15, w5 = 15;
-  if (isTacFPS) { w1 = 30; w2 = 30; w3 = 25; w4 = 10; w5 = 5; }
-  else if (isSurvival) { w1 = 20; w2 = 22; w3 = 13; w4 = 22; w5 = 23; }
-  else if (isMoba) { w1 = 15; w2 = 22; w3 = 13; w4 = 26; w5 = 24; }
-
-  const overall = round1(clamp((s1 * w1 + s2 * w2 + s3 * w3 + s4 * w4 + s5 * w5) / 100, 4.0, 9.9));
-  return { s1, s2, s3, s4, s5, w1, w2, w3, w4, w5, overall };
-}
-
-function computeKeyboardNumbers(item: BaseEquipment, game: GameId): NumericScoreBreakdown {
-  const s = item.specs;
-  const r = item.rawMetrics;
-  const hasRT = Boolean(s.hasRapidTrigger);
-  const hz = s.pollingRateHz ?? 1000;
-  const form = s.formFactor ?? 'TKL';
-
-  const isTacFPS = game === 'CS2' || game === 'Valorant';
-  const isSurvival = game === 'PUBG';
-  const isMoba = game === 'LoL';
-
-  let s1 = r.m1;
-  if (isTacFPS && hz >= 8000) s1 += 0.2;
-  if (isTacFPS && !hasRT) s1 -= 0.7;
-  s1 = round1(clamp(s1));
-
-  let s2 = r.m2;
-  if (isTacFPS) {
-    if (hasRT && (s.actuationMinMm ?? 1) <= 0.1) s2 += 0.2;
-    if (!hasRT) s2 -= 1.4;
-  } else if (isMoba || isSurvival) {
-    if (!hasRT) s2 += 1.6;
-  }
-  s2 = round1(clamp(s2));
-
-  let s3 = r.m3;
-  if (isSurvival && r.m3 >= 9.2) s3 += 0.2;
-  s3 = round1(clamp(s3));
-
-  let s4 = r.m4;
-  if (isTacFPS) {
-    if (form === '%60') s4 += 0.7;
-    else if (form === 'TKL') s4 += 0.3;
-    else if (form === 'Tam Boy') s4 -= 1.1;
-  } else if (isMoba) {
-    if (form === 'TKL') s4 += 0.5;
-    if (form === '%60') s4 -= 1.1;
-  } else if (isSurvival) {
-    if (form === 'Tam Boy' || form === 'TKL') s4 += 0.5;
-    if (form === '%60') s4 -= 0.8;
-  }
-  s4 = round1(clamp(s4));
-
-  let s5 = r.m5;
-  if (isSurvival && form === 'Tam Boy') s5 += 0.3;
-  if (isSurvival && form === '%60') s5 -= 0.5;
-  s5 = round1(clamp(s5));
-
-  let w1 = 25, w2 = 25, w3 = 18, w4 = 17, w5 = 15;
-  if (isTacFPS) { w1 = 26; w2 = 36; w3 = 12; w4 = 18; w5 = 8; }
-  else if (isSurvival) { w1 = 16; w2 = 12; w3 = 26; w4 = 22; w5 = 24; }
-  else if (isMoba) { w1 = 24; w2 = 14; w3 = 22; w4 = 24; w5 = 16; }
-
-  const overall = round1(clamp((s1 * w1 + s2 * w2 + s3 * w3 + s4 * w4 + s5 * w5) / 100, 4.0, 9.9));
-  return { s1, s2, s3, s4, s5, w1, w2, w3, w4, w5, overall };
-}
-
-function computeHeadsetNumbers(item: BaseEquipment, game: GameId): NumericScoreBreakdown {
-  const s = item.specs;
-  const r = item.rawMetrics;
-  const isOpenBack = s.acousticDesign === 'Açık Arka (Stüdyo)';
-  const isIem = s.acousticDesign === 'Kulak İçi (IEM)';
-  const hasMic = Boolean(s.hasMicrophone);
-  const weight = s.weightGrams ?? 330;
-
-  const isTacFPS = game === 'CS2' || game === 'Valorant';
-  const isSurvival = game === 'PUBG';
-  const isMoba = game === 'LoL';
-
-  let s1 = r.m1;
-  if (isSurvival && isOpenBack) s1 += 0.2;
-  if (isTacFPS && (s.hasAnc || isIem)) s1 += 0.1;
-  s1 = round1(clamp(s1));
-
+  const s1 = round1(clamp(r.m1));
   const s2 = round1(clamp(r.m2));
-
-  let s3 = r.m3;
-  if (isMoba && weight <= 340) s3 += 0.2;
-  if ((isMoba || isSurvival) && weight >= 380) s3 -= 0.5;
-  s3 = round1(clamp(s3));
-
-  let s4 = r.m4;
-  if (!hasMic && (isTacFPS || isSurvival)) s4 -= 0.3;
-  if (!hasMic && isMoba) s4 += 0.8;
-  s4 = round1(clamp(s4));
-
-  let s5 = r.m5;
-  if ((isSurvival || isMoba) && (s.batteryHours ?? 0) >= 100) s5 += 0.2;
-  s5 = round1(clamp(s5));
-
-  let w1 = 26, w2 = 22, w3 = 20, w4 = 16, w5 = 16;
-  if (isTacFPS) { w1 = 34; w2 = 24; w3 = 14; w4 = 18; w5 = 10; }
-  else if (isSurvival) { w1 = 38; w2 = 22; w3 = 16; w4 = 12; w5 = 12; }
-  else if (isMoba) { w1 = 15; w2 = 22; w3 = 30; w4 = 15; w5 = 18; }
-
-  const overall = round1(clamp((s1 * w1 + s2 * w2 + s3 * w3 + s4 * w4 + s5 * w5) / 100, 4.0, 9.9));
-  return { s1, s2, s3, s4, s5, w1, w2, w3, w4, w5, overall };
-}
-
-function computeMonitorNumbers(item: BaseEquipment, game: GameId): NumericScoreBreakdown {
-  const s = item.specs;
-  const r = item.rawMetrics;
-  const hz = s.refreshRateHz ?? 240;
-  const resH = parseMonitorResHeight(s.resolution);
-  const isHighRes = resH >= 1440;
-  const is4k = resH >= 2160;
-  const isOled = s.panelType === 'WOLED' || s.panelType === 'QD-OLED';
-  const isTn = s.panelType === 'Fast TN' || s.panelType === 'E-TN' || s.panelType === 'TN';
-  const isIps = s.panelType === 'Fast IPS' || s.panelType === 'IPS';
-  const size = s.sizeInch ?? 24.5;
-
-  const isTacFPS = game === 'CS2' || game === 'Valorant';
-  const isSurvival = game === 'PUBG';
-  const isMoba = game === 'LoL';
-
-  let s1 = r.m1;
-  if (isTacFPS && hz >= 480) s1 += 0.2;
-  if (isTacFPS && hz < 120) s1 -= 1.3;
-  else if (isTacFPS && hz <= 180) s1 -= 0.7;
-  else if (isTacFPS && hz <= 240 && !isOled && !(s.motionTech ?? '').includes('DyAc')) s1 -= 0.4;
-  s1 = round1(clamp(s1));
-
-  let s2 = r.m2;
-  if (isTacFPS) {
-    if (hz >= 480) s2 += 0.2;
-    else if (hz < 120) s2 -= 1.4;
-    else if (hz <= 180) s2 -= 0.7;
-    else if (hz <= 240) s2 -= 0.3;
-  } else if (isMoba) {
-    if (hz >= 180) s2 += 0.4;
-  }
-  s2 = round1(clamp(s2));
-
-  let s3 = r.m3;
-  if (isSurvival) {
-    if (isHighRes) s3 += 0.4;
-    if (isTn) s3 -= 0.7;
-  } else if (isMoba) {
-    if (isOled || isIps) s3 += 0.3;
-    if (isTn) s3 -= 0.8;
-  } else if (game === 'Genel' && is4k) {
-    s3 += 0.2;
-  }
-  s3 = round1(clamp(s3));
-
-  let s4 = r.m4;
-  if (isTacFPS && size <= 25) s4 += 0.3;
-  if (isTacFPS && size >= 34) s4 -= 0.7;
-  if ((isSurvival || isMoba) && size >= 26.5) s4 += 0.3;
-  s4 = round1(clamp(s4));
-
+  const s3 = round1(clamp(r.m3));
+  const s4 = round1(clamp(r.m4));
   const s5 = round1(clamp(r.m5));
 
-  let w1 = 25, w2 = 25, w3 = 22, w4 = 14, w5 = 14;
-  if (isTacFPS) { w1 = 34; w2 = 34; w3 = 10; w4 = 14; w5 = 8; }
-  else if (isSurvival) { w1 = 22; w2 = 18; w3 = 34; w4 = 14; w5 = 12; }
-  else if (isMoba) { w1 = 16; w2 = 18; w3 = 32; w4 = 18; w5 = 16; }
+  const w1 = 25, w2 = 25, w3 = 20, w4 = 15, w5 = 15;
+  const overall = round1(clamp((s1 * w1 + s2 * w2 + s3 * w3 + s4 * w4 + s5 * w5) / 100, 4.0, 9.9));
+  return { s1, s2, s3, s4, s5, w1, w2, w3, w4, w5, overall };
+}
 
+function computeKeyboardNumbers(item: BaseEquipment): NumericScoreBreakdown {
+  const r = item.rawMetrics;
+  const s1 = round1(clamp(r.m1));
+  const s2 = round1(clamp(r.m2));
+  const s3 = round1(clamp(r.m3));
+  const s4 = round1(clamp(r.m4));
+  const s5 = round1(clamp(r.m5));
+
+  const w1 = 25, w2 = 25, w3 = 18, w4 = 17, w5 = 15;
+  const overall = round1(clamp((s1 * w1 + s2 * w2 + s3 * w3 + s4 * w4 + s5 * w5) / 100, 4.0, 9.9));
+  return { s1, s2, s3, s4, s5, w1, w2, w3, w4, w5, overall };
+}
+
+function computeHeadsetNumbers(item: BaseEquipment): NumericScoreBreakdown {
+  const r = item.rawMetrics;
+  const s1 = round1(clamp(r.m1));
+  const s2 = round1(clamp(r.m2));
+  const s3 = round1(clamp(r.m3));
+  const s4 = round1(clamp(r.m4));
+  const s5 = round1(clamp(r.m5));
+
+  const w1 = 26, w2 = 22, w3 = 20, w4 = 16, w5 = 16;
+  const overall = round1(clamp((s1 * w1 + s2 * w2 + s3 * w3 + s4 * w4 + s5 * w5) / 100, 4.0, 9.9));
+  return { s1, s2, s3, s4, s5, w1, w2, w3, w4, w5, overall };
+}
+
+function computeMonitorNumbers(item: BaseEquipment): NumericScoreBreakdown {
+  const s = item.specs;
+  const r = item.rawMetrics;
+  const resH = parseMonitorResHeight(s.resolution);
+  const is4k = resH >= 2160;
+
+  const s1 = round1(clamp(r.m1));
+  const s2 = round1(clamp(r.m2));
+  const s3 = round1(clamp(r.m3 + (is4k ? 0.2 : 0)));
+  const s4 = round1(clamp(r.m4));
+  const s5 = round1(clamp(r.m5));
+
+  const w1 = 25, w2 = 25, w3 = 22, w4 = 14, w5 = 14;
   const overall = round1(clamp((s1 * w1 + s2 * w2 + s3 * w3 + s4 * w4 + s5 * w5) / 100, 4.0, 9.9));
   return { s1, s2, s3, s4, s5, w1, w2, w3, w4, w5, overall };
 }
 
 /**
  * Ultra-fast numeric-only overall score calculation (zero string/array allocation).
- * Guaranteed mathematically identical to calculateEquipmentScore(item, game).overall.
- * Used for sorting and listing 12,000+ catalog items with <3ms latency.
+ * Guaranteed mathematically identical to calculateEquipmentScore(item).overall.
  */
-export function calculateFastOverallScore(item: BaseEquipment, game: GameId): number {
-  if (item.category === 'mouse') return computeMouseNumbers(item, game).overall;
-  if (item.category === 'keyboard') return computeKeyboardNumbers(item, game).overall;
-  if (item.category === 'headset') return computeHeadsetNumbers(item, game).overall;
-  return computeMonitorNumbers(item, game).overall;
+export function calculateFastOverallScore(item: BaseEquipment): number {
+  if (item.category === 'mouse') return computeMouseNumbers(item).overall;
+  if (item.category === 'keyboard') return computeKeyboardNumbers(item).overall;
+  if (item.category === 'headset') return computeHeadsetNumbers(item).overall;
+  return computeMonitorNumbers(item).overall;
 }
 
-function scoreMouse(item: BaseEquipment, game: GameId): { overall: number; subScores: SubScore[]; verdict: string; pros: string[]; cons: string[] } {
+const CATEGORY_VALUE_REF_TRY: Record<EquipmentCategory, number> = {
+  mouse: 2200,
+  keyboard: 2800,
+  headset: 2400,
+  monitor: 7500,
+};
+
+/**
+ * Calculates a 10-point Price/Performance (F/P) score by weighing the equipment's
+ * overall hardware score against its estimated Turkish market price relative to its category.
+ */
+export function getValueScore(equipment: BaseEquipment): number {
+  const perf = calculateFastOverallScore(equipment);
+  const price = Math.max(400, getNumericEstimatedPriceTR(equipment));
+  const refPrice = CATEGORY_VALUE_REF_TRY[equipment.category];
+
+  const priceRatio = refPrice / price;
+  const priceModifier = Math.max(-2.2, Math.min(1.55, Math.log2(priceRatio) * 1.12));
+
+  // Prevent low-scoring cheap hardware from outranking genuine high-value performers
+  const qualityPenalty = perf < 7.4 ? (7.4 - perf) * 0.42 : 0;
+  const rawValue = perf + priceModifier - qualityPenalty;
+
+  return round1(clamp(rawValue, 4.0, 9.9));
+}
+
+function scoreMouse(item: BaseEquipment): {
+  overall: number;
+  subScores: SubScore[];
+  verdict: string;
+  pros: string[];
+  cons: string[];
+} {
   const s = item.specs;
   const weight = s.weightGrams ?? 70;
   const hz = s.pollingRateHz ?? 1000;
   const clicks = s.clickLifespanM ?? 60;
   const sideBtns = s.sideButtonsCount ?? 2;
 
-  const isTacFPS = game === 'CS2' || game === 'Valorant';
-  const isSurvival = game === 'PUBG';
-  const isMoba = game === 'LoL';
-
-  const n = computeMouseNumbers(item, game);
+  const n = computeMouseNumbers(item);
 
   const subScores: SubScore[] = [
     {
@@ -366,53 +216,59 @@ function scoreMouse(item: BaseEquipment, game: GameId): { overall: number; subSc
     },
     {
       key: 'macro',
-      label: 'Yan Tuş & Uzun Oturum Konforu',
+      label: 'Yan Tuş & Pil / Konfor',
       score: n.s5,
       weight: n.w5,
-      note: `${sideBtns} yan/ekstra tuş • ${s.batteryHours ?? '-'} saat pil`,
+      note: `${sideBtns} yan/ekstra tuş • ${s.batteryHours ? `${s.batteryHours} saat pil` : 'Kablolu'}`,
     },
   ];
 
   const pros: string[] = [];
   const cons: string[] = [];
 
-  if (weight <= 60) pros.push(`${weight}g ağırlığı ile hızlı flick ve mikro düzeltmelerde elit çeviklik.`);
-  if (hz >= 4000) pros.push(`${hz}Hz yüksek raporlama hızı sayesinde pürüzsüz imleç akışı.`);
-  if (sideBtns >= 4) pros.push(`${sideBtns} ekstra tuş ile envanter, ping ve makro atamalarında büyük avantaj.`);
-  if (clicks >= 90) pros.push(`90M+ optik/hibrit switch ömrü ile yoğun spam tıklamalarda sıfır double-click riski.`);
-  if (s.shape === 'Ergonomik') pros.push(`Ergonomik kavrama formu uzun süreli oyun maratonlarında el yorgunluğunu azaltır.`);
+  if (weight <= 60) pros.push(`${weight}g ultra hafif gövde ile hızlı manevra ve mikro nişan çevikliği.`);
+  if (hz >= 4000) pros.push(`${hz}Hz yüksek raporlama hızı sayesinde pürüzsüz ve düşük gecikmeli imleç akışı.`);
+  if (sideBtns >= 4) pros.push(`${sideBtns} ekstra tuş ile zengin kısayol ve makro atama imkânı.`);
+  if (clicks >= 90) pros.push(`90M+ optik/hibrit switch ömrü ile yoğun tıklamalarda yüksek dayanıklılık.`);
+  if (s.shape === 'Ergonomik') pros.push(`Ergonomik kavrama formu uzun süreli oturumlarda el yorgunluğunu azaltır.`);
   if (pros.length === 0) pros.push(`Dengeli günlük ve rekabetçi kullanım sunan ${s.connection.toLowerCase()} bağlantı yapısı.`);
 
-  if (isTacFPS && weight > 70) cons.push(`${weight}g ağırlık, CS2/Valorant gibi hızlı FPS oyunlarında 60g altı rakiplerin gerisinde kalır.`);
-  if (isTacFPS && hz <= 1000) cons.push(`${hz}Hz limiti, 360Hz-540Hz monitörlerde 4K/8K Hz rakiplere göre mikro gecikme dezavantajı yaratır.`);
-  if ((isSurvival || isMoba) && (s.batteryHours ?? 90) < 55) cons.push(`${s.batteryHours} saatlik pil ömrü uzun raid ve maraton seanslarında daha sık şarj gerektirir.`);
-  if ((isSurvival || isMoba) && sideBtns <= 2) cons.push(`Sadece 2 yan tuş bulunması karmaşık tuş atamaları için sınırlı kalabilir.`);
-  if (cons.length === 0) cons.push(`Üst segment fiyat bandında konumlanıyor; bütçe odaklı oyuncular için alternatifler değerlendirilebilir.`);
+  if (weight > 85) cons.push(`${weight}g gövde ağırlığı, 60g altı ultra hafif modellere kıyasla daha ağır kalır.`);
+  if (hz <= 1000 && item.priceSegment !== 'Bütçe Dostu') {
+    cons.push(`${hz}Hz tarama hızı, yeni nesil 4K/8K Hz modellerin gerisindedir.`);
+  }
+  if (s.batteryHours && s.batteryHours < 55) {
+    cons.push(`${s.batteryHours} saatlik pil ömrü uzun kablosuz kullanımlarda daha sık şarj gerektirir.`);
+  }
+  if (cons.length === 0) {
+    cons.push(
+      item.priceSegment === 'Espor Elit' || item.priceSegment === 'Amiral Gemisi'
+        ? 'Üst fiyat segmentinde konumlanıyor; bütçe odaklı kullanıcılar için F/P alternatifleri değerlendirilebilir.'
+        : 'Standart kutu içeriği ve temel ergonomi odaklı yapı sunar.'
+    );
+  }
 
-  const verdict = isTacFPS
-    ? weight <= 63 && hz >= 4000
-      ? `${game} metasının tam merkezinde: ${weight}g hafifliği ve ${hz}Hz tepkisiyle profesyonel flick performansı sunuyor.`
-      : `${game} için güvenilir bir seçenek olsa da ağırlık (${weight}g) veya ${hz}Hz polling değeri saf hız arayan rekabetçi oyuncular için sınırlayıcı olabilir.`
-    : isSurvival
-      ? `${game} özelinde uzun oturum konforu, dayanıklılık ve tutarlı takip performansı dengesi ön planda tutuldu.`
-      : isMoba
-        ? `${game} için tıklama ömrü (${clicks}M), yan tuş ergonomisi ve saatler süren dereceli maçlarda bilek konforu ana kriter olarak ağırlıklandırıldı.`
-        : `Tüm oyun türleri arasında dengeli sensör, ergonomi ve malzeme kalitesi değerlendirmesiyle hesaplandı.`;
+  const verdict =
+    n.overall >= 9.0
+      ? `${weight}g gövde yapısı, ${s.sensor ?? 'üst düzey'} sensörü ve ${hz}Hz tepki hızıyla kendi sınıfında referans seviye genel performans sunuyor.`
+      : `Sensör doğruluğu, ergonomi, tepki hızı ve malzeme dayanıklılığı dengeli biçimde değerlendirilerek puanlandı.`;
 
   return { overall: n.overall, subScores, verdict, pros: pros.slice(0, 3), cons: cons.slice(0, 2) };
 }
 
-function scoreKeyboard(item: BaseEquipment, game: GameId): { overall: number; subScores: SubScore[]; verdict: string; pros: string[]; cons: string[] } {
+function scoreKeyboard(item: BaseEquipment): {
+  overall: number;
+  subScores: SubScore[];
+  verdict: string;
+  pros: string[];
+  cons: string[];
+} {
   const s = item.specs;
   const hasRT = Boolean(s.hasRapidTrigger);
   const hz = s.pollingRateHz ?? 1000;
   const form = s.formFactor ?? 'TKL';
 
-  const isTacFPS = game === 'CS2' || game === 'Valorant';
-  const isSurvival = game === 'PUBG';
-  const isMoba = game === 'LoL';
-
-  const n = computeKeyboardNumbers(item, game);
+  const n = computeKeyboardNumbers(item);
 
   const subScores: SubScore[] = [
     {
@@ -448,64 +304,60 @@ function scoreKeyboard(item: BaseEquipment, game: GameId): { overall: number; su
       label: 'Makro & Tuş Esnekliği',
       score: n.s5,
       weight: n.w5,
-      note: form === 'Tam Boy' ? 'Numpad + Medya + Makro' : form === 'TKL' ? 'F-Tuşlu Espor Düzeni' : `Kompakt ${form} Düzen`,
+      note: form === 'Tam Boy' ? 'Numpad + Medya + Makro' : form === 'TKL' ? 'F-Tuşlu Kompakt Düzen' : `Kompakt ${form} Düzen`,
     },
   ];
 
   const pros: string[] = [];
   const cons: string[] = [];
 
-  if (hasRT) pros.push(`Rapid Trigger (${s.actuationMinMm ?? 0.1}mm) ile counter-strafe duruşlarında milisaniyelik avantaj.`);
-  if (form === '%60' && isTacFPS) pros.push(`%60 kompakt tasarım düşük sens FPS oyuncuları için maksimum mouse alanı bırakır.`);
-  if (form === 'TKL') pros.push(`TKL yerleşimi hem F1-F5 kamera/kısayol tuşlarını hem de geniş mouse alanını birleştirir.`);
-  if (form === 'Tam Boy') pros.push(`Tam boy numpad ve makro esnekliği PUBG envanter & sohbet komutları için ideal.`);
-  if (hz >= 8000) pros.push(`8000Hz ultra düşük giriş gecikmesi ile anlık tuş aktarımı.`);
-  if (pros.length === 0) pros.push(`${form} form faktörü ve ${s.switchName ?? 'dengeli'} tuş hissi ile güvenilir kullanım.`);
+  if (hasRT) pros.push(`Rapid Trigger (${s.actuationMinMm ?? 0.1}mm) ile dinamik aktivasyon ve milisaniyelik sıfırlama hızı.`);
+  if (form === '%60' || form === '%65') pros.push(`${form} kompakt kasa masa üzerinde maksimum fare hareket alanı bırakır.`);
+  if (form === 'TKL') pros.push(`TKL yerleşimi F-tuş sırasını korurken kompakt masa ergonomisi sunar.`);
+  if (form === 'Tam Boy') pros.push(`Tam boy numpad ve medya tuşları çok amaçlı kullanımda yüksek pratiklik sağlar.`);
+  if (hz >= 8000) pros.push(`8000Hz tarama hızı ile ultra düşük giriş gecikmesi.`);
+  if (pros.length === 0) pros.push(`${form} form faktörü ve ${s.switchName ?? 'dengeli'} anahtar yapısıyla güvenilir kullanım.`);
 
-  if (!hasRT && isTacFPS) cons.push(`Rapid Trigger bulunmaması CS2 ve Valorant’ta manyetik switchli rakiplere karşı ciddi dezavantaj oluşturur.`);
-  if (form === '%60' && (isMoba || isSurvival)) cons.push(`Fiziksel F-tuşlarının olmaması ${game} içinde hızlı kamera ve araç koltuğu geçişlerini zorlaştırır.`);
-  if (form === 'Tam Boy' && isTacFPS) cons.push(`Tam boy kasa düşük DPI FPS oyuncularının mouse hareket alanını daraltır.`);
-  if (cons.length === 0) cons.push(`Kablolu yapı masa üstü kablo yönetimi gerektirir.`);
+  if (!hasRT) cons.push(`Manyetik Rapid Trigger özelliği bulunmadığından sabit aktivasyon noktasında çalışır.`);
+  if (form === '%60') cons.push(`Fiziksel ok ve F-tuş sırasının bulunmaması günlük kısayollarda alışma süresi gerektirir.`);
+  if (form === 'Tam Boy') cons.push(`Geniş tam boy gövde dar masalarda fare hareket alanını kısıtlayabilir.`);
+  if (cons.length === 0) cons.push(`Kablolu yüksek tarama hızı modunda masa üstü kablo düzeni gerektirir.`);
 
-  const verdict = isTacFPS
-    ? hasRT
-      ? `${game} counter-strafe ve anlık peek hareketleri için Rapid Trigger donanımıyla S-Tier rekabetçi avantaj sağlar.`
-      : `${game} özelinde Rapid Trigger desteği bulunmadığı için puanı manyetik switchli modellere kıyasla daha düşük hesaplandı.`
-    : isSurvival
-      ? `${game} için kasa sağlamlığı, tam tuş erişimi ve makro rahatlığı ön planda tutuldu.`
-      : isMoba
-        ? `${game} özelinde F-tuş erişimi, seri yetenek aktivasyonu ve uzun dereceli seans ergonomisi öne çıkarıldı.`
-        : `Switch teknolojisi, dayanıklılık ve günlük/rekabetçi kullanım dengesi temel alınarak puanlandı.`;
+  const verdict = hasRT
+    ? `Manyetik switch mimarisi, ${s.actuationMinMm ?? 0.1}mm ayarlanabilir aktivasyon ve ${hz}Hz tepki hızıyla üst düzey donanım performansı sunuyor.`
+    : `Switch kalitesi, kasa akustiği, malzeme dayanıklılığı ve ${form} ergonomi dengesi temel alınarak puanlandı.`;
 
   return { overall: n.overall, subScores, verdict, pros: pros.slice(0, 3), cons: cons.slice(0, 2) };
 }
 
-function scoreHeadset(item: BaseEquipment, game: GameId): { overall: number; subScores: SubScore[]; verdict: string; pros: string[]; cons: string[] } {
+function scoreHeadset(item: BaseEquipment): {
+  overall: number;
+  subScores: SubScore[];
+  verdict: string;
+  pros: string[];
+  cons: string[];
+} {
   const s = item.specs;
   const isOpenBack = s.acousticDesign === 'Açık Arka (Stüdyo)';
   const hasMic = Boolean(s.hasMicrophone);
   const weight = s.weightGrams ?? 330;
 
-  const isTacFPS = game === 'CS2' || game === 'Valorant';
-  const isSurvival = game === 'PUBG';
-  const isMoba = game === 'LoL';
-
-  const n = computeHeadsetNumbers(item, game);
+  const n = computeHeadsetNumbers(item);
 
   const subScores: SubScore[] = [
     {
       key: 'footsteps',
-      label: 'Ses Sahnesi & Ayak Sesi',
+      label: 'Ses Sahnesi & Yön Algısı',
       score: n.s1,
       weight: n.w1,
       note: `${s.driverSizeMm ?? 40}mm Sürücü • ${s.acousticDesign ?? 'Kapalı'}`,
     },
     {
       key: 'clarity',
-      label: 'Akustik Detay & Yön Tayini',
+      label: 'Akustik Detay & Çözünürlük',
       score: n.s2,
       weight: n.w2,
-      note: s.hasAnc ? 'ANC + Parametrik EQ' : 'Dengeli Espor Akustik Profili',
+      note: s.hasAnc ? 'ANC + Dengeli Akustik' : 'Dengeli Frekans Profili',
     },
     {
       key: 'comfort',
@@ -533,30 +385,30 @@ function scoreHeadset(item: BaseEquipment, game: GameId): { overall: number; sub
   const pros: string[] = [];
   const cons: string[] = [];
 
-  if (n.s1 >= 9.0) pros.push(`Olağanüstü ses sahnesi ve yön tayini ile ayak seslerini duvar arkasından net ayırır.`);
-  if ((s.batteryHours ?? 0) >= 70) pros.push(`${s.batteryHours} saatlik pil ömrüyle günlerce şarj endişesi olmadan oyun deneyimi.`);
-  if (s.hasAnc) pros.push(`Aktif Gürültü Engelleme (ANC) ortam gürültüsünü keserek tam odak sağlar.`);
-  if (n.s4 >= 9.0) pros.push(`Takım içi çağrılarda kristal netliğinde yayın kalitesinde mikrofon.`);
-  if (n.s3 >= 9.0) pros.push(`Hafif kafa bandı ve yumuşak pedler sayesinde 8+ saatlik oturumlarda baskı yapmaz.`);
-  if (pros.length === 0) pros.push(`${s.acousticDesign ?? 'Kapalı'} tasarım ve ${s.connection.toLowerCase()} ile dengeli oyun/medya sesi.`);
+  if (n.s1 >= 9.0) pros.push(`Geniş ses sahnesi ve keskin yön ayrımıyla ince ses detaylarını net biçimde konumlandırır.`);
+  if ((s.batteryHours ?? 0) >= 70) pros.push(`${s.batteryHours} saatlik pil ömrüyle uzun süre şarj gerektirmeyen kablosuz özgürlük.`);
+  if (s.hasAnc) pros.push(`Aktif Gürültü Engelleme (ANC) dış ortam gürültüsünü bastırarak temiz odak sağlar.`);
+  if (n.s4 >= 9.0) pros.push(`Sesli iletişimde berrak ve gürültü filtreli yüksek mikrofon performansı.`);
+  if (n.s3 >= 9.0) pros.push(`Dengeli ağırlık dağılımı ve yumuşak pedleriyle uzun oturumlarda konforludur.`);
+  if (pros.length === 0) pros.push(`${s.acousticDesign ?? 'Kapalı'} tasarım ve ${s.connection.toLowerCase()} ile dengeli ses deneyimi.`);
 
-  if (!hasMic) cons.push(`Dahili mikrofon bulunmadığı için harici masaüstü/boom mikrofon kullanımı gerekir.`);
-  if (isOpenBack) cons.push(`Açık arka tasarım dış ortam seslerini içeri alır; gürültülü ortamlarda izolasyonu düşüktür.`);
-  if (weight >= 380) cons.push(`${weight}g gövde ve sıkı kafa bandı uzun süreli kullanımlarda baş ağrısı yapabilir.`);
-  if (cons.length === 0) cons.push(`Kapalı tasarım nedeniyle çok sıcak ortamlarda kulak pedleri zamanla ısınabilir.`);
+  if (!hasMic) cons.push(`Dahili mikrofon bulunmadığı için sesli iletişimde harici mikrofon kullanımı gerekir.`);
+  if (isOpenBack) cons.push(`Açık arka akustik yapı dış ortam seslerini içeri alır; gürültülü ortamlarda izolasyonu düşüktür.`);
+  if (weight >= 380) cons.push(`${weight}g gövde ağırlığı uzun süreli kullanımlarda boyun ve kafa baskısı oluşturabilir.`);
+  if (cons.length === 0) cons.push(`Kapalı kulak yastıkları sıcak ortamlarda uzun kullanımda terleme yapabilir.`);
 
-  const verdict = isSurvival
-    ? `${game} için en kritik faktör olan geniş ses sahnesi, uzak silah/ayak sesi ayrımı ve maraton konforu önceliklendirildi.`
-    : isTacFPS
-      ? `${game} bomb-site savunmaları ve clutch anlarında milimetrik ayak sesi yön tayini ile takım iletişimi ağırlıklandırıldı.`
-      : isMoba
-        ? `${game} oturumlarında uzun saatler kafa yormayan ergonomi, pil rahatlığı ve dengeli ses profili öne çıkarıldı.`
-        : `Ses sahnesi, mikrofon, konfor ve yapı kalitesi dengeli biçimde değerlendirildi.`;
+  const verdict = `Ses sahnesi doğruluğu, sürücü çözünürlüğü, mikrofon netliği ve uzun süreli kullanım konforu dengeli biçimde değerlendirilerek hesaplandı.`;
 
   return { overall: n.overall, subScores, verdict, pros: pros.slice(0, 3), cons: cons.slice(0, 2) };
 }
 
-function scoreMonitor(item: BaseEquipment, game: GameId): { overall: number; subScores: SubScore[]; verdict: string; pros: string[]; cons: string[] } {
+function scoreMonitor(item: BaseEquipment): {
+  overall: number;
+  subScores: SubScore[];
+  verdict: string;
+  pros: string[];
+  cons: string[];
+} {
   const s = item.specs;
   const hz = s.refreshRateHz ?? 240;
   const resH = parseMonitorResHeight(s.resolution);
@@ -564,11 +416,7 @@ function scoreMonitor(item: BaseEquipment, game: GameId): { overall: number; sub
   const isOled = s.panelType === 'WOLED' || s.panelType === 'QD-OLED';
   const isTn = s.panelType === 'Fast TN' || s.panelType === 'E-TN' || s.panelType === 'TN';
 
-  const isTacFPS = game === 'CS2' || game === 'Valorant';
-  const isSurvival = game === 'PUBG';
-  const isMoba = game === 'LoL';
-
-  const n = computeMonitorNumbers(item, game);
+  const n = computeMonitorNumbers(item);
 
   const subScores: SubScore[] = [
     {
@@ -587,21 +435,21 @@ function scoreMonitor(item: BaseEquipment, game: GameId): { overall: number; sub
     },
     {
       key: 'visual',
-      label: 'Renk, Kontrast & Uzak Görüş',
+      label: 'Renk, Kontrast & Çözünürlük',
       score: n.s3,
       weight: n.w3,
       note: `${s.resolution ?? '1920x1080'} • ${s.panelType ?? 'IPS'}`,
     },
     {
       key: 'ergo',
-      label: 'Boyut & Espor Standı',
+      label: 'Boyut & Stand Ergonomisi',
       score: n.s4,
       weight: n.w4,
       note: `${s.sizeInch ?? 24}" ekran boyutu`,
     },
     {
       key: 'value',
-      label: 'Çok Yönlülük & Kullanım',
+      label: 'Bağlantı & Çok Yönlülük',
       score: n.s5,
       weight: n.w5,
       note: s.connection,
@@ -611,38 +459,31 @@ function scoreMonitor(item: BaseEquipment, game: GameId): { overall: number; sub
   const pros: string[] = [];
   const cons: string[] = [];
 
-  if (hz >= 480) pros.push(`${hz}Hz ekstrem yenileme hızıyla rakipleri piksel bazında milisaniyeler önce görme avantajı.`);
-  if (isOled) pros.push(`0.03ms OLED tepkisi ve sonsuz kontrast sayesinde gölgelerdeki hedefler anında seçilir.`);
-  if (isHighRes) pros.push(`${s.resolution} yüksek çözünürlüğü PUBG’de uzak mesafedeki hedefleri seçmede büyük üstünlük sağlar.`);
-  if (isTn && hz >= 360) pros.push(`DyAc/ULMB destekli 24" Fast TN paneli tüm göz alanını tek bakışta kontrol ettirir.`);
-  if (pros.length === 0) pros.push(`${s.sizeInch ?? 24}" ${s.panelType ?? 'IPS'} panel ve ${hz}Hz akıcılık ile dengeli görüntü kalitesi.`);
+  if (hz >= 360) pros.push(`${hz}Hz yüksek yenileme hızıyla üst düzey akıcılık ve minimum giriş gecikmesi.`);
+  if (isOled) pros.push(`0.03ms OLED piksel tepkisi ve gerçek siyah kontrastıyla üstün görüntü netliği.`);
+  if (isHighRes) pros.push(`${s.resolution} yüksek çözünürlüğü keskin görüntü detayı ve geniş çalışma alanı sağlar.`);
+  if (isTn && hz >= 360) pros.push(`Strobe/DyAc destekli hızlı TN panel yüksek hareketli sahnelerde bulanıklığı minimuma indirir.`);
+  if (pros.length === 0) pros.push(`${s.sizeInch ?? 24}" ${s.panelType ?? 'IPS'} panel ve ${hz}Hz akıcılık ile dengeli görüntü performansı.`);
 
-  if (isTn) cons.push(`TN panelin renk doğruluğu ve görüş açıları OLED/IPS panellerin gerisinde kalır.`);
-  if (!isHighRes && isSurvival) cons.push(`1080p çözünürlük, uzak mesafeli açık dünya çatışmalarında 1440p/4K kadar keskin detay vermez.`);
-  if (hz < 120 && isTacFPS) cons.push(`${hz}Hz yenileme hızı rekabetçi FPS oyunları için 144Hz-360Hz panellerin gerisinde kalır.`);
-  if (isOled) cons.push(`OLED panellerde uzun süre sabit HUD kullanımında piksel yenileme bakımı önerilir.`);
-  if (cons.length === 0) cons.push(`${hz}Hz hızı, 360Hz-540Hz turnuva monitörlerinin saf hareket netliğinin bir adım gerisindedir.`);
+  if (isTn) cons.push(`TN panelin renk doygunluğu ve dikey görüş açıları IPS/OLED panellerin gerisinde kalır.`);
+  if (isOled) cons.push(`OLED panellerde uzun süreli statik görüntüler için piksel koruma bakımı önerilir.`);
+  if (hz < 165) cons.push(`${hz}Hz yenileme hızı 240Hz+ modern panellere göre daha sınırlı hareket akıcılığı sunar.`);
+  if (cons.length === 0) cons.push(`Maksimum parlaklık ve fabrika HDR performansı üst segment OLED/Mini-LED modellerin gerisindedir.`);
 
-  const verdict = isTacFPS
-    ? `${game} özelinde ${hz}Hz yenileme hızı ve ${s.motionTech ?? 'panel tepki hızı'} hareket netliği en yüksek ağırlıkla değerlendirildi.`
-    : isSurvival
-      ? `${game} açık haritalarında uzak hedef seçiciliği (1440p/4K), karanlık bölge kontrastı ve akıcılık ön planda tutuldu.`
-      : isMoba
-        ? `${game} için göz yormayan canlı renkler, 27" harita takibi ve pürüzsüz tepki dengesi temel alındı.`
-        : `Hareket netliği, tepki hızı ve görüntü kalitesi arasında dengeli genel performans puanı hesaplandı.`;
+  const verdict = `Hareket netliği, ${hz}Hz yenileme hızı, panel renk/kontrast kalitesi ve bağlantı ergonomisi standart donanım kriterleriyle puanlandı.`;
 
   return { overall: n.overall, subScores, verdict, pros: pros.slice(0, 3), cons: cons.slice(0, 2) };
 }
 
-export function calculateEquipmentScore(item: BaseEquipment, game: GameId): ScoreResult {
+export function calculateEquipmentScore(item: BaseEquipment): ScoreResult {
   const detail =
     item.category === 'mouse'
-      ? scoreMouse(item, game)
+      ? scoreMouse(item)
       : item.category === 'keyboard'
-        ? scoreKeyboard(item, game)
+        ? scoreKeyboard(item)
         : item.category === 'headset'
-          ? scoreHeadset(item, game)
-          : scoreMonitor(item, game);
+          ? scoreHeadset(item)
+          : scoreMonitor(item);
 
   const styling = getScoreStyling(detail.overall);
 
@@ -650,7 +491,7 @@ export function calculateEquipmentScore(item: BaseEquipment, game: GameId): Scor
     overall: detail.overall,
     ...styling,
     subScores: detail.subScores,
-    gameVerdict: detail.verdict,
+    verdict: detail.verdict,
     pros: detail.pros,
     cons: detail.cons,
   };

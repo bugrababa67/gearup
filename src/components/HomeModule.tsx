@@ -1,16 +1,23 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Compass,
   Crosshair,
   GitCompareArrows,
+  Heart,
   Search,
   SlidersHorizontal,
-  Users,
+  TrendingUp,
   X,
 } from 'lucide-react';
-import { PRO_PLAYERS_DATA } from '../data/proPlayersData';
-import type { ActiveTab, BaseEquipment, EquipmentCategory, GameId } from '../types';
-import { CATEGORY_LABELS, calculateFastOverallScore } from '../utils/scoringEngine';
+import type { ActiveTab, BaseEquipment, EquipmentCategory } from '../types';
+import { getEstimatedPriceTR, getNumericEstimatedPriceTR } from '../utils/priceHelper';
+import {
+  CATEGORY_LABELS,
+  calculateFastOverallScore,
+  getScoreStyling,
+  getValueScore,
+} from '../utils/scoringEngine';
 import {
   getNormalizedEquipmentName,
   matchesEquipmentTokens,
@@ -31,40 +38,47 @@ interface CategoryTotals {
 interface HomeModuleProps {
   equipmentList: BaseEquipment[];
   categoryTotals: CategoryTotals;
-  selectedGame: GameId;
+  isFavorite: (id: string) => boolean;
+  onToggleFavorite: (id: string) => void;
   onNavigate: (tab: ActiveTab) => void;
   onQuickAnalyze: (itemId: string | null, querySeed: string) => void;
-  onViewAllPros: (game: Exclude<GameId, 'Genel'>) => void;
-  onJumpToPro: (game: Exclude<GameId, 'Genel'>, nickname: string) => void;
 }
 
 const MAX_HERO_SUGGESTIONS = 8;
 
-const PREVIEW_GEAR_ROWS: {
-  key: 'mouseId' | 'keyboardId' | 'headsetId' | 'monitorId';
-  category: EquipmentCategory;
-  shortLabel: string;
-}[] = [
-  { key: 'mouseId', category: 'mouse', shortLabel: 'Mouse' },
-  { key: 'keyboardId', category: 'keyboard', shortLabel: 'Klavye' },
-  { key: 'headsetId', category: 'headset', shortLabel: 'Kulaklık' },
-  { key: 'monitorId', category: 'monitor', shortLabel: 'Monitör' },
+type FpBudgetFilter = 'all' | 'under-2000' | 'under-4000';
+type FpCategoryFilter = 'all' | EquipmentCategory;
+
+const FP_BUDGET_TABS: { id: FpBudgetFilter; label: string; maxPrice: number }[] = [
+  { id: 'all', label: 'Tümü', maxPrice: Infinity },
+  { id: 'under-2000', label: '2.000 ₺ Altı', maxPrice: 2000 },
+  { id: 'under-4000', label: '4.000 ₺ Altı', maxPrice: 4000 },
+];
+
+const FP_CATEGORY_TABS: { id: FpCategoryFilter; label: string }[] = [
+  { id: 'all', label: 'Tümü' },
+  { id: 'mouse', label: 'Mouse' },
+  { id: 'keyboard', label: 'Klavye' },
+  { id: 'headset', label: 'Kulaklık' },
+  { id: 'monitor', label: 'Monitör' },
 ];
 
 export function HomeModule({
   equipmentList,
   categoryTotals,
-  selectedGame,
+  isFavorite,
+  onToggleFavorite,
   onNavigate,
   onQuickAnalyze,
-  onViewAllPros,
-  onJumpToPro,
 }: HomeModuleProps) {
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [highlightedIdx, setHighlightedIdx] = useState(0);
   const searchBoxRef = useRef<HTMLDivElement>(null);
+
+  const [fpBudget, setFpBudget] = useState<FpBudgetFilter>('all');
+  const [fpCategory, setFpCategory] = useState<FpCategoryFilter>('all');
 
   const hasQuery = query.trim().length > 0;
   const effectiveQuery = hasQuery
@@ -83,14 +97,6 @@ export function HomeModule({
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
 
-  const equipmentMap = useMemo(() => {
-    const map = new Map<string, BaseEquipment>();
-    for (let i = 0; i < equipmentList.length; i++) {
-      map.set(equipmentList[i].id, equipmentList[i]);
-    }
-    return map;
-  }, [equipmentList]);
-
   const { suggestions, totalMatches } = useMemo(() => {
     if (!effectiveQuery.trim()) {
       return { suggestions: [], totalMatches: 0 };
@@ -104,7 +110,7 @@ export function HomeModule({
       const item = equipmentList[i];
       if (!matchesEquipmentTokens(item, tokens)) continue;
 
-      const overall = calculateFastOverallScore(item, selectedGame);
+      const overall = calculateFastOverallScore(item);
       let relevance = 0;
       if (normQuery) {
         const normName = getNormalizedEquipmentName(item);
@@ -118,15 +124,56 @@ export function HomeModule({
 
     matched.sort((a, b) => {
       if (b.relevance !== a.relevance) return b.relevance - a.relevance;
-      if (b.overall !== a.overall) return b.overall - a.overall;
-      return b.item.proUsagePercent - a.item.proUsagePercent;
+      return b.overall - a.overall;
     });
 
     return {
       totalMatches: matched.length,
       suggestions: matched.slice(0, MAX_HERO_SUGGESTIONS),
     };
-  }, [equipmentList, effectiveQuery, selectedGame]);
+  }, [equipmentList, effectiveQuery]);
+
+  // Top 6 Value/Performance (F/P) Kings based on selected budget & category filter
+  const fpKings = useMemo(() => {
+    const maxPrice = FP_BUDGET_TABS.find((t) => t.id === fpBudget)?.maxPrice ?? Infinity;
+    const candidates: {
+      item: BaseEquipment;
+      overall: number;
+      valueScore: number;
+      numericPrice: number;
+    }[] = [];
+
+    for (let i = 0; i < equipmentList.length; i++) {
+      const item = equipmentList[i];
+      if (fpCategory !== 'all' && item.category !== fpCategory) continue;
+      const numericPrice = getNumericEstimatedPriceTR(item);
+      if (numericPrice > maxPrice) continue;
+      const overall = calculateFastOverallScore(item);
+      if (overall < 7.5) continue;
+      const valueScore = getValueScore(item);
+      candidates.push({ item, overall, valueScore, numericPrice });
+    }
+
+    candidates.sort((a, b) => {
+      if (b.valueScore !== a.valueScore) return b.valueScore - a.valueScore;
+      if (b.overall !== a.overall) return b.overall - a.overall;
+      return a.numericPrice - b.numericPrice;
+    });
+
+    // Diversify brands when "all" category is selected so the showcase isn't 6 items of 1 brand
+    const picked: typeof candidates = [];
+    const brandCounts = new Map<string, number>();
+
+    for (const c of candidates) {
+      const count = brandCounts.get(c.item.brand) ?? 0;
+      if (count >= 2) continue;
+      picked.push(c);
+      brandCounts.set(c.item.brand, count + 1);
+      if (picked.length >= 6) break;
+    }
+
+    return picked;
+  }, [equipmentList, fpBudget, fpCategory]);
 
   useEffect(() => {
     setHighlightedIdx(0);
@@ -167,19 +214,38 @@ export function HomeModule({
     }
   };
 
-  const previewGame: Exclude<GameId, 'Genel'> =
-    selectedGame === 'Genel' ? 'CS2' : selectedGame;
-
-  const featuredPros = useMemo(() => {
-    const list = PRO_PLAYERS_DATA.filter((p) => p.game === previewGame);
-    return [...list]
-      .sort((a, b) => {
-        const aTR = a.countryCode === 'TR' ? 0 : 1;
-        const bTR = b.countryCode === 'TR' ? 0 : 1;
-        return aTR - bTR;
-      })
-      .slice(0, 4);
-  }, [previewGame]);
+  const statBoxes = [
+    {
+      label: 'Toplam Donanım',
+      value: categoryTotals.all,
+      sub: 'Mouse · Klavye · Kulaklık · Monitör',
+      accent: true,
+    },
+    {
+      label: 'Mouse',
+      value: categoryTotals.mouse,
+      sub: 'Sensör, ağırlık & Hz verileri',
+      accent: false,
+    },
+    {
+      label: 'Klavye',
+      value: categoryTotals.keyboard,
+      sub: 'Switch, form faktör & Rapid Trigger',
+      accent: false,
+    },
+    {
+      label: 'Kulaklık',
+      value: categoryTotals.headset,
+      sub: 'Sürücü, akustik & mikrofon analizi',
+      accent: false,
+    },
+    {
+      label: 'Monitör',
+      value: categoryTotals.monitor,
+      sub: 'Panel tipi, yenileme hızı & tepki',
+      accent: false,
+    },
+  ];
 
   const moduleCards: {
     id: ActiveTab;
@@ -189,10 +255,18 @@ export function HomeModule({
     icon: typeof SlidersHorizontal;
   }[] = [
     {
+      id: 'finder',
+      title: 'Bütçene Göre Ekipman Bul',
+      description:
+        'Kategori, bütçe aralığı ve öncelikli özelliklerini seçerek sana en uygun 3 donanım önerisini saniyeler içinde al.',
+      cta: 'Öneri Sihirbazını Aç',
+      icon: Compass,
+    },
+    {
       id: 'analyzer',
       title: 'Ekipman Analiz',
       description:
-        'Sensör, switch, panel ve akustik verilerini seçtiğin oyunun ağırlıklarına göre 10 üzerinden detaylı incele.',
+        'Sensör, switch, panel ve akustik donanım özelliklerini 10 üzerinden genel performans ve F/P puanıyla detaylı incele.',
       cta: 'Analiz Ekranını Aç',
       icon: SlidersHorizontal,
     },
@@ -200,17 +274,9 @@ export function HomeModule({
       id: 'compare',
       title: 'Ekipman Karşılaştırma',
       description:
-        'Aynı kategorideki iki ekipmanı kafa kafaya alt kırılım barları ve teknik özellik tablosuyla kıyasla.',
+        'Aynı kategorideki iki ekipmanı kafa kafaya alt kırılım barları, teknik tablo ve paylaşılabilir linkle 1v1 kıyasla.',
       cta: '1v1 Kıyaslamaya Git',
       icon: GitCompareArrows,
-    },
-    {
-      id: 'pros',
-      title: 'Esporcu Setupları',
-      description:
-        'CS2, Valorant, PUBG ve LoL sahnesindeki Türk ve dünya yıldızlarının güncel ekipman ve DPI ayarlarını keşfet.',
-      cta: 'Setupları İncele',
-      icon: Users,
     },
   ];
 
@@ -221,7 +287,7 @@ export function HomeModule({
         <div className="max-w-3xl space-y-4">
           <div className="inline-flex items-center gap-2 rounded border border-[#2d313a] bg-[#1e2128] px-2.5 py-1 text-[11px] font-mono font-semibold uppercase tracking-wider text-[#cbd5e1]">
             <span className="h-2 w-2 rounded-xs bg-[#ff5500]" />
-            <span>Donanım Veritabanı &amp; {selectedGame} Skor Motoru</span>
+            <span>Oyuncu Ekipman Veritabanı &amp; 10 Üzerinden Performans Analizi</span>
           </div>
 
           <div className="space-y-2">
@@ -229,7 +295,7 @@ export function HomeModule({
               Oyuncu Ekipmanlarını Veriyle Kıyasla
             </h1>
             <p className="text-sm sm:text-base text-[#a9b1c1] leading-relaxed max-w-2xl">
-              12.000+ donanım, oyuna özel 10 üzerinden puanlama ve güncel esporcu setupları tek yerde.
+              12.000+ donanımı teknik özellikler, 10 üzerinden standart performans &amp; F/P puanları ve güncel Türkiye fiyat bağlantılarıyla tek yerde incele.
             </p>
           </div>
 
@@ -341,7 +407,7 @@ export function HomeModule({
             )}
           </div>
 
-          {/* 2 Primary CTA Buttons */}
+          {/* Primary CTA Buttons */}
           <div className="flex flex-wrap items-center gap-2.5 pt-2">
             <button
               type="button"
@@ -360,62 +426,39 @@ export function HomeModule({
               <GitCompareArrows className="h-4 w-4 text-[#ff5500]" />
               <span>Ekipman Karşılaştır (VS)</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('finder')}
+              className="inline-flex items-center gap-2 rounded-md border border-[#2d313a] bg-[#1e2128] px-5 py-2.5 text-xs sm:text-sm font-bold text-white hover:border-[#ff5500] hover:bg-[#232730] transition-colors cursor-pointer"
+            >
+              <Compass className="h-4 w-4 text-[#ff5500]" />
+              <span>Bütçene Göre Bul</span>
+            </button>
           </div>
         </div>
       </section>
 
-      {/* 2. Live Database Stats Strip */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-lg border border-[#2d313a] bg-[#15171c] p-4">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8c94a6]">
-            Toplam Ekipman Sayısı
+      {/* 2. Live Hardware & Category Stats Strip */}
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        {statBoxes.map((stat) => (
+          <div
+            key={stat.label}
+            className={`rounded-lg border bg-[#15171c] p-4 ${
+              stat.accent
+                ? 'col-span-2 sm:col-span-1 border-[#ff5500]/45'
+                : 'border-[#2d313a]'
+            }`}
+          >
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8c94a6]">
+              {stat.label}
+            </div>
+            <div className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-white">
+              {stat.value.toLocaleString('tr-TR')}
+            </div>
+            <div className="mt-1 text-[11px] text-[#7c8494]">{stat.sub}</div>
           </div>
-          <div className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-white">
-            {categoryTotals.all.toLocaleString('tr-TR')}
-          </div>
-          <div className="mt-1 font-mono text-[11px] tabular-nums text-[#7c8494]">
-            {categoryTotals.mouse.toLocaleString('tr-TR')} Mouse ·{' '}
-            {categoryTotals.keyboard.toLocaleString('tr-TR')} Klavye ·{' '}
-            {categoryTotals.headset.toLocaleString('tr-TR')} Kulaklık ·{' '}
-            {categoryTotals.monitor.toLocaleString('tr-TR')} Monitör
-          </div>
-        </div>
-
-        <div className="rounded-lg border border-[#2d313a] bg-[#15171c] p-4">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8c94a6]">
-            Toplam Esporcu Setup&apos;ı
-          </div>
-          <div className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-white">
-            {PRO_PLAYERS_DATA.length}
-          </div>
-          <div className="mt-1 text-[11px] text-[#7c8494]">
-            Türk ve dünya yıldızlarının doğrulanmış kurulumları
-          </div>
-        </div>
-
-        <div className="rounded-lg border border-[#2d313a] bg-[#15171c] p-4">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8c94a6]">
-            Desteklenen Oyun Modları
-          </div>
-          <div className="mt-1 font-mono text-lg sm:text-xl font-extrabold text-white">
-            CS2 · Valorant · PUBG · LoL
-          </div>
-          <div className="mt-1 text-[11px] text-[#7c8494]">
-            Her oyunun mekaniklerine özel ağırlık katsayıları
-          </div>
-        </div>
-
-        <div className="rounded-lg border border-[#2d313a] bg-[#15171c] p-4">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8c94a6]">
-            Puanlama Sistemi
-          </div>
-          <div className="mt-1 font-mono text-lg sm:text-xl font-extrabold tabular-nums text-emerald-400">
-            10 Üzerinden Dinamik Skor
-          </div>
-          <div className="mt-1 text-[11px] text-[#7c8494]">
-            5 teknik alt kırılım ile gerçek zamanlı hesaplama
-          </div>
-        </div>
+        ))}
       </section>
 
       {/* 3. Three Core Module Quick-Navigation Cards */}
@@ -450,101 +493,161 @@ export function HomeModule({
         })}
       </section>
 
-      {/* 4. Featured Pro Player Setups Preview */}
+      {/* 4. F/P Kralları (Best Value/Performance Showcase) */}
       <section className="rounded-lg border border-[#2d313a] bg-[#15171c] p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
-            <h2 className="border-l-[3px] border-[#ff5500] pl-2.5 text-sm sm:text-base font-bold text-white">
-              Öne Çıkan {previewGame} Esporcu Setupları
+            <h2 className="border-l-[3px] border-[#ff5500] pl-2.5 text-sm sm:text-base font-bold text-white flex items-center gap-2">
+              <TrendingUp className="h-4 w-4 text-emerald-400" />
+              <span>F/P Kralları</span>
             </h2>
             <p className="text-xs text-[#8c94a6] mt-0.5 pl-3">
-              Seçili oyun moduna göre öne çıkan profesyonel oyuncu ekipmanları
+              Fiyatına oranla en yüksek performans puanını sunan öne çıkan donanımlar
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onViewAllPros(previewGame)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#2d313a] bg-[#1e2128] px-3 py-1.5 text-xs font-bold text-[#ff7733] hover:border-[#ff5500] hover:text-white transition-colors cursor-pointer"
-          >
-            <span>Tüm Setupları Gör</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Budget Pills */}
+            <div className="flex items-center gap-1 rounded-md border border-[#2d313a] bg-[#090a0c] p-1">
+              {FP_BUDGET_TABS.map((tab) => {
+                const active = fpBudget === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setFpBudget(tab.id)}
+                    className={`rounded px-2.5 py-1 text-xs font-semibold font-mono transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#ff5500] text-white'
+                        : 'text-[#8c94a6] hover:bg-[#1e2128] hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Category Pills */}
+            <div className="flex flex-wrap items-center gap-1">
+              {FP_CATEGORY_TABS.map((cat) => {
+                const active = fpCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setFpCategory(cat.id)}
+                    className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'border-[#ff5500] bg-[#ff5500]/15 text-[#ff7733]'
+                        : 'border-[#2d313a] bg-[#1e2128] text-[#9aa1b0] hover:border-[#4b5262] hover:text-white'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-          {featuredPros.map((pro) => {
-            const gearItems = PREVIEW_GEAR_ROWS.map((gr) => {
-              const item = equipmentMap.get(pro.gear[gr.key]);
-              const score = item ? calculateFastOverallScore(item, pro.game) : 0;
-              return { ...gr, item, score };
-            });
+        {fpKings.length === 0 ? (
+          <div className="rounded-md border border-dashed border-[#3a404d] bg-[#1e2128]/50 p-8 text-center text-xs text-[#8c94a6]">
+            Bu bütçe ve kategori filtresinde F/P öne çıkan ürün bulunamadı; daha geniş bir bütçe seçebilirsin.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {fpKings.map(({ item, overall, valueScore }) => {
+              const valStyle = getScoreStyling(valueScore);
+              const fav = isFavorite(item.id);
 
-            const avgScore =
-              Math.round(
-                (gearItems.reduce((sum, g) => sum + g.score, 0) / gearItems.length) * 10
-              ) / 10;
-
-            return (
-              <button
-                key={pro.id}
-                type="button"
-                onClick={() => onJumpToPro(pro.game, pro.nickname)}
-                className="group flex flex-col justify-between rounded-lg border border-[#2d313a] bg-[#1e2128] p-3.5 text-left hover:border-[#ff5500] transition-colors cursor-pointer"
-              >
-                <div>
-                  {/* Card Top: Country + Nickname + Avg Score */}
-                  <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#2d313a]">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="inline-flex h-8 w-8 items-center justify-center rounded border border-[#2d313a] bg-[#15171c] font-mono text-[11px] font-bold text-white shrink-0">
-                        {pro.countryCode}
-                      </span>
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => onQuickAnalyze(item.id, '')}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onQuickAnalyze(item.id, '');
+                    }
+                  }}
+                  className="group rounded-lg border border-[#2d313a] bg-[#1e2128] p-4 text-left hover:border-[#ff5500] transition-colors cursor-pointer flex flex-col justify-between gap-3"
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <EquipmentArtwork
+                        category={item.category}
+                        accentColor={item.accentColor}
+                        imageCode={item.imageCode}
+                        size="sm"
+                      />
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-bold text-white group-hover:text-[#ff7733] transition-colors">
-                          {pro.nickname}
+                        <div className="text-[11px] font-medium text-[#8c94a6] truncate">
+                          {item.brand} · {CATEGORY_LABELS[item.category]}
                         </div>
-                        <div className="truncate text-[11px] text-[#9aa1b0]">
-                          {pro.team} · <span className="text-[#7c8494]">{pro.role}</span>
-                        </div>
+                        <h3 className="text-sm font-bold text-white truncate group-hover:text-[#ff7733] transition-colors">
+                          {item.name}
+                        </h3>
                       </div>
                     </div>
-                    <ScorePill score={avgScore} size="sm" />
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleFavorite(item.id);
+                      }}
+                      aria-label={fav ? `${item.name} favorilerden çıkar` : `${item.name} favorilere ekle`}
+                      className={`inline-flex h-7 w-7 items-center justify-center rounded border shrink-0 transition-colors cursor-pointer ${
+                        fav
+                          ? 'border-[#ff5500] bg-[#ff5500]/15 text-[#ff5500]'
+                          : 'border-[#2d313a] bg-[#15171c] text-[#8c94a6] hover:border-[#4b5262] hover:text-white'
+                      }`}
+                    >
+                      <Heart className={`h-3.5 w-3.5 ${fav ? 'fill-[#ff5500]' : ''}`} />
+                    </button>
                   </div>
 
-                  {/* Primary DPI/Sens Pill */}
-                  {pro.inGameSettings[0] && (
-                    <div className="mt-2.5 rounded border border-[#2d313a] bg-[#15171c] px-2 py-1 text-[11px] font-mono tabular-nums text-[#cbd5e1] truncate">
-                      <span className="text-[#7c8494] font-sans">{pro.inGameSettings[0].label}: </span>
-                      {pro.inGameSettings[0].value}
+                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#2d313a]">
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-[#7c8494]">
+                        Ort. Fiyat
+                      </div>
+                      <div className="font-mono text-xs font-bold text-white tabular-nums">
+                        {getEstimatedPriceTR(item)}
+                      </div>
                     </div>
-                  )}
 
-                  {/* 4 Compact Gear Lines */}
-                  <div className="mt-2.5 space-y-1.5">
-                    {gearItems.map((g) => (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="text-right">
+                        <div className="text-[10px] uppercase tracking-wider text-[#7c8494]">
+                          Genel
+                        </div>
+                        <div className="font-mono text-xs font-bold text-[#cbd5e1] tabular-nums">
+                          {overall.toFixed(1)}
+                        </div>
+                      </div>
                       <div
-                        key={g.key}
-                        className="flex items-center justify-between gap-2 text-xs"
+                        className={`rounded border px-2 py-1 text-center ${valStyle.bgClass} ${valStyle.borderClass}`}
                       >
-                        <span className="text-[11px] text-[#7c8494] shrink-0 w-12">
-                          {g.shortLabel}
-                        </span>
-                        <span className="truncate font-medium text-[#e2e8f0] text-right">
-                          {g.item?.name ?? '-'}
-                        </span>
+                        <div className="text-[9px] font-bold uppercase tracking-wider text-[#cbd5e1] leading-none">
+                          F/P
+                        </div>
+                        <div
+                          className={`font-mono text-sm font-extrabold tabular-nums leading-tight mt-0.5 ${valStyle.colorClass}`}
+                        >
+                          {valueScore.toFixed(1)}
+                        </div>
                       </div>
-                    ))}
+                    </div>
                   </div>
                 </div>
-
-                <div className="mt-3 pt-2.5 border-t border-[#2d313a] flex items-center justify-between text-[11px] font-semibold text-[#8c94a6] group-hover:text-white">
-                  <span>Setup Detayına Git</span>
-                  <ArrowRight className="h-3.5 w-3.5 text-[#ff5500]" />
-                </div>
-              </button>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
     </div>
   );

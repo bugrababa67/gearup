@@ -3,35 +3,35 @@ import {
   ChevronDown,
   ExternalLink,
   GitCompareArrows,
+  Heart,
   Loader2,
   Search,
   ShoppingBag,
   X,
 } from 'lucide-react';
-import { PRO_PLAYERS_DATA } from '../data/proPlayersData';
-import type { BaseEquipment, EquipmentCategory, GameId } from '../types';
+import type { BaseEquipment, EquipmentCategory } from '../types';
 import { getEstimatedPriceTR, getPurchaseLinksTR } from '../utils/priceHelper';
 import {
   CATEGORY_LABELS,
-  GAMES,
   calculateEquipmentScore,
   calculateFastOverallScore,
   getScoreStyling,
+  getValueScore,
 } from '../utils/scoringEngine';
 import { matchesEquipmentTokens, tokenizeEquipmentQuery } from '../utils/searchEquipment';
 import { EquipmentArtwork } from './EquipmentArtwork';
 import { ScoreBar, ScorePill, ScoreRing } from './ScoreBadge';
+import { SpecTooltipText } from './SpecTooltip';
 
 interface AnalyzerModuleProps {
   equipmentList: BaseEquipment[];
   catalogStatus: 'loading' | 'ready' | 'error';
-  selectedGame: GameId;
-  onGameChange: (game: GameId) => void;
   selectedEquipmentId: string;
   initialSearchQuery?: string;
+  isFavorite: (id: string) => boolean;
+  onToggleFavorite: (id: string) => void;
   onSelectEquipment: (id: string) => void;
   onCompareWithItem: (item: BaseEquipment) => void;
-  onJumpToPro: (game: Exclude<GameId, 'Genel'>, nickname: string) => void;
 }
 
 const PAGE_SIZE = 24;
@@ -209,13 +209,12 @@ function getTechnicalSpecPairs(item: BaseEquipment): { label: string; value: str
 export function AnalyzerModule({
   equipmentList,
   catalogStatus,
-  selectedGame,
-  onGameChange,
   selectedEquipmentId,
   initialSearchQuery = '',
+  isFavorite,
+  onToggleFavorite,
   onSelectEquipment,
   onCompareWithItem,
-  onJumpToPro,
 }: AnalyzerModuleProps) {
   const [searchInput, setSearchInput] = useState(initialSearchQuery);
   const deferredSearchInput = useDeferredValue(searchInput);
@@ -247,16 +246,16 @@ export function AnalyzerModule({
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [effectiveQuery, categoryFilter, activeFeatureIds, selectedGame]);
+  }, [effectiveQuery, categoryFilter, activeFeatureIds]);
 
   const currentFeatureFilters = FEATURE_FILTERS_BY_CATEGORY[categoryFilter];
 
   const fastScoredItems = useMemo(() => {
     return equipmentList.map((item) => ({
       item,
-      overall: calculateFastOverallScore(item, selectedGame),
+      overall: calculateFastOverallScore(item),
     }));
-  }, [equipmentList, selectedGame]);
+  }, [equipmentList]);
 
   const itemById = useMemo(() => {
     const map = new Map<string, BaseEquipment>();
@@ -281,10 +280,7 @@ export function AnalyzerModule({
       matched.push(entry);
     }
 
-    matched.sort((a, b) => {
-      if (b.overall !== a.overall) return b.overall - a.overall;
-      return b.item.proUsagePercent - a.item.proUsagePercent;
-    });
+    matched.sort((a, b) => b.overall - a.overall);
 
     return matched;
   }, [
@@ -309,28 +305,9 @@ export function AnalyzerModule({
     return filteredItems[0]?.item ?? equipmentList[0];
   }, [itemById, selectedEquipmentId, filteredItems, equipmentList]);
 
-  const activeScore = useMemo(
-    () => calculateEquipmentScore(activeItem, selectedGame),
-    [activeItem, selectedGame]
-  );
-
-  const crossGameScores = useMemo(() => {
-    return GAMES.map((g) => ({
-      game: g.id,
-      score: calculateFastOverallScore(activeItem, g.id),
-    }));
-  }, [activeItem]);
-
-  const prosUsingActive = useMemo(() => {
-    const id = activeItem.id;
-    return PRO_PLAYERS_DATA.filter(
-      (p) =>
-        p.gear.mouseId === id ||
-        p.gear.keyboardId === id ||
-        p.gear.headsetId === id ||
-        p.gear.monitorId === id
-    );
-  }, [activeItem.id]);
+  const activeScore = useMemo(() => calculateEquipmentScore(activeItem), [activeItem]);
+  const activeValueScore = useMemo(() => getValueScore(activeItem), [activeItem]);
+  const activeValueStyling = useMemo(() => getScoreStyling(activeValueScore), [activeValueScore]);
 
   const handleCardSelect = (id: string) => {
     onSelectEquipment(id);
@@ -499,11 +476,19 @@ export function AnalyzerModule({
               <div className="space-y-1.5 max-h-[840px] lg:overflow-y-auto lg:pr-1">
                 {visibleItems.map(({ item, overall }) => {
                   const isSelected = item.id === activeItem.id;
+                  const fav = isFavorite(item.id);
                   return (
-                    <button
+                    <div
                       key={item.id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => handleCardSelect(item.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleCardSelect(item.id);
+                        }
+                      }}
                       className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors cursor-pointer ${
                         isSelected
                           ? 'bg-[#1e2128] border-[#ff5500] border-l-[3px]'
@@ -585,11 +570,26 @@ export function AnalyzerModule({
                             )}
                           </div>
                         </div>
-                        <div className="shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <ScorePill score={overall} size="md" />
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onToggleFavorite(item.id);
+                            }}
+                            aria-label={fav ? `${item.name} favorilerden çıkar` : `${item.name} favorilere ekle`}
+                            className={`inline-flex h-8 w-8 items-center justify-center rounded border transition-colors cursor-pointer ${
+                              fav
+                                ? 'border-[#ff5500] bg-[#ff5500]/15 text-[#ff5500]'
+                                : 'border-[#2d313a] bg-[#1e2128] text-[#8c94a6] hover:border-[#4b5262] hover:text-white'
+                            }`}
+                          >
+                            <Heart className={`h-3.5 w-3.5 ${fav ? 'fill-[#ff5500]' : ''}`} />
+                          </button>
                         </div>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -612,7 +612,7 @@ export function AnalyzerModule({
 
         {/* Right: Detailed Hardware Analysis Sheet */}
         <div ref={detailRef} className="lg:col-span-7">
-          <div className="rounded-lg border border-[#2d313a] bg-[#15171c] overflow-hidden">
+          <div className="rounded-lg border border-[#2d313a] bg-[#15171c]">
             {/* Header Block */}
             <div className="border-b border-[#2d313a] p-5">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
@@ -631,8 +631,8 @@ export function AnalyzerModule({
                       <span className="rounded border border-[#2d313a] bg-[#1e2128] px-2 py-0.5 text-[#a9b1c1]">
                         {CATEGORY_LABELS[activeItem.category]}
                       </span>
-                      <span className="font-mono tabular-nums text-[#8c94a6]">
-                        Espor Kullanımı: <strong className="text-white">%{activeItem.proUsagePercent}</strong>
+                      <span className="rounded border border-[#2d313a] bg-[#1e2128] px-2 py-0.5 text-[#9aa1b0]">
+                        {activeItem.priceSegment}
                       </span>
                     </div>
                     <h1 className="mt-1.5 text-xl sm:text-2xl font-bold tracking-tight text-white">
@@ -644,9 +644,9 @@ export function AnalyzerModule({
                   </div>
                 </div>
 
-                {/* High-Contrast Numeric Score Tile & Estimated TR Market Price Box */}
-                <div className="flex flex-wrap sm:flex-nowrap items-stretch sm:items-center gap-2.5 shrink-0">
-                  <div className="flex flex-col justify-center rounded-md border border-[#2d313a] bg-[#1e2128] px-3.5 py-2 text-left sm:text-right">
+                {/* High-Contrast Numeric Score Tile, F/P Score Badge & Estimated TR Market Price Box */}
+                <div className="flex flex-wrap items-stretch sm:items-center gap-2.5 shrink-0">
+                  <div className="flex flex-col justify-center rounded-md border border-[#2d313a] bg-[#1e2128] px-3 py-2 text-left sm:text-right">
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8c94a6]">
                       Ort. Piyasa Fiyatı
                     </span>
@@ -658,19 +658,34 @@ export function AnalyzerModule({
                     </span>
                   </div>
 
+                  <div
+                    className={`flex flex-col justify-center rounded-md border px-3 py-2 text-center ${activeValueStyling.bgClass} ${activeValueStyling.borderClass}`}
+                  >
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#cbd5e1]">
+                      F/P Skoru
+                    </span>
+                    <span
+                      className={`mt-0.5 font-mono text-base sm:text-lg font-extrabold tabular-nums leading-tight ${activeValueStyling.colorClass}`}
+                    >
+                      {activeValueScore.toFixed(1)}
+                      <span className="text-[11px] font-semibold text-[#8c94a6]">/10</span>
+                    </span>
+                    <span className="text-[10px] text-[#9aa1b0]">Fiyat/Perf.</span>
+                  </div>
+
                   <div className="flex sm:flex-col items-center sm:items-end justify-center gap-2">
                     <ScoreRing result={activeScore} size="lg" />
                     <div className="text-left sm:text-right">
                       <div className={`text-xs font-bold ${activeScore.colorClass}`}>
                         {activeScore.tier}
                       </div>
-                      <div className="text-[11px] text-[#8c94a6]">{selectedGame} Skoru</div>
+                      <div className="text-[11px] text-[#8c94a6]">Genel Performans</div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Technical Highlight Chips + Orange Primary CTA */}
+              {/* Technical Highlight Chips + Favorite & Orange Primary CTA */}
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-3.5 border-t border-[#2d313a]">
                 <div className="flex flex-wrap gap-1.5">
                   {activeItem.highlights.map((h) => (
@@ -678,50 +693,38 @@ export function AnalyzerModule({
                       key={h}
                       className={`rounded border px-2 py-0.5 text-xs font-medium font-mono tabular-nums ${getHighlightChipClass(h)}`}
                     >
-                      {h}
+                      <SpecTooltipText text={h} />
                     </span>
                   ))}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onCompareWithItem(activeItem)}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-[#ff5500] px-4 py-2 text-xs font-bold text-white hover:bg-[#ff6a1f] transition-colors cursor-pointer"
-                >
-                  <GitCompareArrows className="h-3.5 w-3.5" />
-                  <span>VS Ekranında Kıyasla</span>
-                </button>
-              </div>
-            </div>
-
-            {/* 5-Game Dynamic Score Strip */}
-            <div className="border-b border-[#2d313a] bg-[#111318] px-5 py-3.5">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#9aa1b0] mb-2.5 border-l-[3px] border-[#ff5500] pl-2">
-                Oyunlara Göre Puan Dağılımı
-              </div>
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                {crossGameScores.map(({ game, score }) => {
-                  const st = getScoreStyling(score);
-                  const isCurrent = game === selectedGame;
-                  return (
-                    <button
-                      key={game}
-                      type="button"
-                      onClick={() => onGameChange(game)}
-                      className={`rounded-md border px-2.5 py-2 text-center transition-colors cursor-pointer ${
-                        isCurrent
-                          ? 'border-[#ff5500] bg-[#1e2128]'
-                          : 'border-[#2d313a] bg-[#15171c] hover:border-[#4b5262]'
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavorite(activeItem.id)}
+                    aria-label={isFavorite(activeItem.id) ? 'Favorilerden çıkar' : 'Favorilere ekle'}
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                      isFavorite(activeItem.id)
+                        ? 'border-[#ff5500] bg-[#ff5500]/15 text-[#ff7733]'
+                        : 'border-[#2d313a] bg-[#1e2128] text-[#cbd5e1] hover:border-[#4b5262] hover:text-white'
+                    }`}
+                  >
+                    <Heart
+                      className={`h-3.5 w-3.5 ${
+                        isFavorite(activeItem.id) ? 'fill-[#ff5500] text-[#ff5500]' : ''
                       }`}
-                    >
-                      <div className={`text-[11px] font-semibold ${isCurrent ? 'text-[#ff7733]' : 'text-[#9aa1b0]'}`}>
-                        {game}
-                      </div>
-                      <div className={`mt-0.5 font-mono text-base font-bold tabular-nums ${st.colorClass}`}>
-                        {score.toFixed(1)}
-                      </div>
-                    </button>
-                  );
-                })}
+                    />
+                    <span>{isFavorite(activeItem.id) ? 'Favoride' : 'Favori'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onCompareWithItem(activeItem)}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-[#ff5500] px-4 py-2 text-xs font-bold text-white hover:bg-[#ff6a1f] transition-colors cursor-pointer"
+                  >
+                    <GitCompareArrows className="h-3.5 w-3.5" />
+                    <span>VS Ekranında Kıyasla</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -731,9 +734,9 @@ export function AnalyzerModule({
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <h2 className="border-l-[3px] border-[#ff5500] pl-2.5 text-sm font-bold text-white">
-                    {selectedGame} Alt Kırılım Puanları
+                    Alt Kırılım Performans Puanları
                   </h2>
-                  <span className="text-[11px] text-[#7c8494]">Ağırlıklar seçili oyuna göre değişir</span>
+                  <span className="text-[11px] text-[#7c8494]">10 üzerinden standart donanım ağırlıkları</span>
                 </div>
 
                 <div className="space-y-2">
@@ -746,8 +749,8 @@ export function AnalyzerModule({
                       >
                         <div className="flex items-center justify-between gap-2 mb-1.5">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-xs sm:text-sm font-semibold text-white truncate">
-                              {sub.label}
+                            <span className="text-xs sm:text-sm font-semibold text-white">
+                              <SpecTooltipText text={sub.label} />
                             </span>
                             <span className="rounded border border-[#2d313a] bg-[#15171c] px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-[#9aa1b0] shrink-0">
                               %{sub.weight}
@@ -758,21 +761,23 @@ export function AnalyzerModule({
                           </span>
                         </div>
                         <ScoreBar score={sub.score} />
-                        <p className="mt-1.5 text-[11px] text-[#8c94a6] font-mono">{sub.note}</p>
+                        <p className="mt-1.5 text-[11px] text-[#8c94a6] font-mono">
+                          <SpecTooltipText text={sub.note} />
+                        </p>
                       </div>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Game Verdict + Pros / Cons */}
+              {/* Overall Verdict + Pros / Cons */}
               <div className="rounded-md border border-[#2d313a] bg-[#1e2128] p-4 space-y-3">
                 <div>
                   <h3 className="border-l-[3px] border-[#ff5500] pl-2.5 text-sm font-bold text-white">
-                    {selectedGame} Değerlendirmesi
+                    Genel Performans Değerlendirmesi
                   </h3>
                   <p className="mt-1.5 text-xs sm:text-sm text-[#e2e8f0] leading-relaxed">
-                    {activeScore.gameVerdict}
+                    {activeScore.verdict}
                   </p>
                 </div>
 
@@ -813,43 +818,20 @@ export function AnalyzerModule({
                       key={spec.label}
                       className="flex items-center justify-between gap-3 rounded-md border border-[#2d313a] bg-[#1e2128] px-3.5 py-2.5"
                     >
-                      <span className="text-xs text-[#8c94a6]">{spec.label}</span>
+                      <span className="text-xs text-[#8c94a6]">
+                        <SpecTooltipText text={spec.label} />
+                      </span>
                       <span
                         className={`text-xs text-white text-right ${
                           spec.mono ? 'font-mono font-semibold tabular-nums' : 'font-semibold'
                         }`}
                       >
-                        {spec.value}
+                        <SpecTooltipText text={spec.value} />
                       </span>
                     </div>
                   ))}
                 </div>
               </div>
-
-              {/* Pros Using This Gear */}
-              {prosUsingActive.length > 0 && (
-                <div className="border-t border-[#2d313a] pt-4">
-                  <h3 className="border-l-[3px] border-[#ff5500] pl-2.5 text-sm font-bold text-white mb-3">
-                    Bu Ekipmanı Kullanan Esporcular ({prosUsingActive.length})
-                  </h3>
-                  <div className="flex flex-wrap gap-2">
-                    {prosUsingActive.map((pro) => (
-                      <button
-                        key={pro.id}
-                        type="button"
-                        onClick={() => onJumpToPro(pro.game, pro.nickname)}
-                        className="inline-flex items-center gap-2 rounded-md border border-[#2d313a] bg-[#1e2128] px-3 py-1.5 text-xs hover:border-[#ff5500] transition-colors cursor-pointer"
-                      >
-                        <span className="font-bold text-white">{pro.nickname}</span>
-                        <span className="text-[#8c94a6]">{pro.team}</span>
-                        <span className="rounded bg-[#ff5500]/15 border border-[#ff5500]/35 px-1.5 py-0 font-mono text-[10px] font-bold text-[#ff7733]">
-                          {pro.game}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
 
               {/* Live Price Search & Turkish Retailer Purchase Links */}
               <div className="border-t border-[#2d313a] pt-5">
