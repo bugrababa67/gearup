@@ -201,7 +201,7 @@ export function SpecTooltip({ term, description, children }: SpecTooltipProps) {
             setOpen((prev) => !prev);
           }
         }}
-        className="border-b border-dotted border-[#ff7733] hover:text-[#ff7733] transition-colors cursor-help"
+        className="border-b border-dotted border-zinc-400 hover:border-[#F5E17A] hover:text-[#F5E17A] transition-colors cursor-help"
       >
         {children}
       </span>
@@ -209,12 +209,12 @@ export function SpecTooltip({ term, description, children }: SpecTooltipProps) {
       {open && (
         <span
           role="tooltip"
-          className={`absolute bottom-full ${alignClass} mb-2 z-50 w-64 rounded-md border border-[#4b5262] bg-[#090a0c] px-3 py-2 text-left shadow-lg pointer-events-none`}
+          className={`absolute bottom-full ${alignClass} mb-2 z-50 w-64 rounded-xl border border-zinc-700 bg-[#0A0A0A] px-3.5 py-2.5 text-left shadow-xl pointer-events-none`}
         >
-          <span className="block text-[11px] font-bold text-[#ff7733] mb-0.5 font-sans">
+          <span className="block text-[11px] font-bold text-[#F5E17A] mb-0.5 font-sans">
             {term}
           </span>
-          <span className="block text-[11px] font-normal leading-relaxed text-[#e2e8f0] font-sans whitespace-normal">
+          <span className="block text-[11px] font-normal leading-relaxed text-zinc-200 font-sans whitespace-normal">
             {description}
           </span>
         </span>

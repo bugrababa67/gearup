@@ -2,7 +2,7 @@ export type EquipmentCategory = 'mouse' | 'keyboard' | 'headset' | 'monitor';
 
 export type PriceSegment = 'Bütçe Dostu' | 'Orta-Üst' | 'Amiral Gemisi' | 'Espor Elit';
 
-export type ActiveTab = 'home' | 'finder' | 'analyzer' | 'compare';
+export type ActiveTab = 'home' | 'finder' | 'analyzer' | 'compare' | 'category';
 
 export interface BaseEquipment {
   id: string;

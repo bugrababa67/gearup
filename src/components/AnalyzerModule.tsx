@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import type { BaseEquipment, EquipmentCategory } from '../types';
+import { CATEGORY_THEME } from '../utils/categoryTheme';
 import { getEstimatedPriceTR, getPurchaseLinksTR } from '../utils/priceHelper';
 import {
   CATEGORY_LABELS,
@@ -157,12 +158,12 @@ function getHighlightChipClass(text: string): string {
   if (
     /rapid trigger|8000hz|8k|3395|3950|hero 2|focus pro|oled|540hz|480hz|360hz|dyac|planar/.test(lower)
   ) {
-    return 'border-emerald-500/35 text-emerald-300 bg-[#1e2128]';
+    return 'border-emerald-500/35 text-emerald-300 bg-[#161616]';
   }
   if (/4000hz|4k|240hz|280hz|wireless|kablosuz|2k|1440p|anc|titanyum|hot-swap/.test(lower)) {
-    return 'border-sky-500/35 text-sky-300 bg-[#1e2128]';
+    return 'border-[#5CE1E6]/35 text-[#5CE1E6] bg-[#161616]';
   }
-  return 'border-[#2d313a] text-[#cbd5e1] bg-[#1e2128]';
+  return 'border-zinc-800 text-zinc-300 bg-[#161616]';
 }
 
 function getTechnicalSpecPairs(item: BaseEquipment): { label: string; value: string; mono?: boolean }[] {
@@ -232,7 +233,6 @@ export function AnalyzerModule({
       : searchInput
     : '';
 
-  // Reset feature chips when switching category so filters always stay relevant
   const handleCategoryChange = (next: 'all' | EquipmentCategory) => {
     setCategoryFilter(next);
     setActiveFeatureIds([]);
@@ -308,6 +308,7 @@ export function AnalyzerModule({
   const activeScore = useMemo(() => calculateEquipmentScore(activeItem), [activeItem]);
   const activeValueScore = useMemo(() => getValueScore(activeItem), [activeItem]);
   const activeValueStyling = useMemo(() => getScoreStyling(activeValueScore), [activeValueScore]);
+  const activeCatTheme = CATEGORY_THEME[activeItem.category];
 
   const handleCardSelect = (id: string) => {
     onSelectEquipment(id);
@@ -323,25 +324,25 @@ export function AnalyzerModule({
   };
 
   return (
-    <div className="space-y-4">
-      {/* Clean Filter & Search Toolbar (No Profile Description, No Category Counts, No Sort Dropdown) */}
-      <section className="rounded-lg border border-[#2d313a] bg-[#15171c] p-4 space-y-3">
+    <div className="space-y-5">
+      {/* Search & Filter Toolbar */}
+      <section className="rounded-2xl border border-zinc-800/80 bg-[#121212] p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-col lg:flex-row lg:items-center gap-3 justify-between">
           {/* Search Input */}
           <div className="relative flex-1 max-w-xl">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#7c8494]" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
             <input
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Marka, model veya teknik özellik ara... (3395, OLED, 4K, Wireless)"
-              className="w-full rounded-md border border-[#2d313a] bg-[#1e2128] pl-9 pr-8 py-2 text-sm text-white placeholder-[#7c8494] focus:border-[#ff5500] focus:outline-none transition-colors"
+              className="w-full rounded-xl border border-zinc-800 bg-[#0A0A0A] pl-10 pr-9 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-zinc-500 focus:outline-none transition-colors"
             />
             {searchInput && (
               <button
                 type="button"
                 onClick={() => setSearchInput('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8c94a6] hover:text-white cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer"
                 aria-label="Aramayı temizle"
               >
                 <X className="h-4 w-4" />
@@ -349,19 +350,23 @@ export function AnalyzerModule({
             )}
           </div>
 
-          {/* Clean Category Filter Tabs (No Item Numbers on Buttons) */}
+          {/* Category Filter Tabs */}
           <div className="flex flex-wrap items-center gap-1.5">
             {CATEGORY_TABS.map((cat) => {
               const active = categoryFilter === cat.id;
+              const activeClass =
+                cat.id === 'all'
+                  ? 'border-white bg-white text-[#0A0A0A]'
+                  : CATEGORY_THEME[cat.id].activePillClass;
               return (
                 <button
                   key={cat.id}
                   type="button"
                   onClick={() => handleCategoryChange(cat.id)}
-                  className={`rounded-md px-3.5 py-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
+                  className={`rounded-xl px-3.5 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#ff5500] border-[#ff5500] text-white'
-                      : 'bg-[#1e2128] border-[#2d313a] text-[#9aa1b0] hover:border-[#4b5262] hover:text-white'
+                      ? activeClass
+                      : 'bg-[#161616] border-zinc-800 text-zinc-400 hover:border-zinc-600 hover:text-white'
                   }`}
                 >
                   {cat.label}
@@ -372,20 +377,24 @@ export function AnalyzerModule({
         </div>
 
         {/* Category-Specific Toggleable Quick Feature Filters + Total Active Counter */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2d313a] pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-3.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-semibold text-[#8c94a6] mr-1">Hızlı Özellik:</span>
+            <span className="text-xs font-semibold text-zinc-500 mr-1">Hızlı Özellik:</span>
             {currentFeatureFilters.map((filter) => {
               const isActive = activeFeatureIds.includes(filter.id);
+              const activeChipClass =
+                categoryFilter === 'all'
+                  ? 'border-white bg-white text-[#0A0A0A]'
+                  : CATEGORY_THEME[categoryFilter].activePillClass;
               return (
                 <button
                   key={filter.id}
                   type="button"
                   onClick={() => toggleFeatureChip(filter.id)}
-                  className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                     isActive
-                      ? 'border-[#ff5500] bg-[#ff5500] text-white'
-                      : 'border-[#2d313a] bg-[#1e2128] text-[#cbd5e1] hover:border-[#4b5262] hover:text-white'
+                      ? activeChipClass
+                      : 'border-zinc-800 bg-[#161616] text-zinc-300 hover:border-zinc-600 hover:text-white'
                   }`}
                 >
                   {filter.label}
@@ -396,7 +405,7 @@ export function AnalyzerModule({
               <button
                 type="button"
                 onClick={() => setActiveFeatureIds([])}
-                className="rounded-md px-2 py-1 text-xs font-medium text-[#8c94a6] hover:text-white cursor-pointer"
+                className="rounded-lg px-2 py-1 text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
               >
                 Temizle
               </button>
@@ -405,16 +414,16 @@ export function AnalyzerModule({
 
           <div className="text-xs font-mono tabular-nums shrink-0">
             {catalogStatus === 'loading' ? (
-              <span className="inline-flex items-center gap-1.5 rounded border border-[#2d313a] bg-[#1e2128] px-2.5 py-1 text-[#a9b1c1]">
-                <Loader2 className="h-3 w-3 animate-spin text-[#ff5500]" />
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#161616] px-2.5 py-1 text-zinc-300">
+                <Loader2 className="h-3 w-3 animate-spin text-[#F5E17A]" />
                 Arşiv yükleniyor...
               </span>
             ) : isSearchingOrFiltering ? (
-              <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-semibold text-emerald-400">
+              <span className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-semibold text-emerald-400">
                 {filteredItems.length.toLocaleString('tr-TR')} ürün listeleniyor
               </span>
             ) : (
-              <span className="rounded border border-[#2d313a] bg-[#1e2128] px-2.5 py-1 font-semibold text-[#a9b1c1]">
+              <span className="rounded-lg border border-zinc-800 bg-[#161616] px-2.5 py-1 font-semibold text-zinc-400">
                 {equipmentList.length.toLocaleString('tr-TR')} ürün arşive hazır
               </span>
             )}
@@ -423,11 +432,11 @@ export function AnalyzerModule({
       </section>
 
       {/* Master-Detail Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Search-First Empty State or High-Contrast Equipment List */}
-        <div className="lg:col-span-5 space-y-2.5">
+        <div className="lg:col-span-5 space-y-3">
           <div className="flex items-center justify-between gap-2 px-0.5">
-            <h2 className="border-l-[3px] border-[#ff5500] pl-2.5 text-xs font-bold uppercase tracking-wider text-white font-mono tabular-nums">
+            <h2 className="text-xs font-bold uppercase tracking-widest text-zinc-300 font-mono tabular-nums">
               {isSearchingOrFiltering
                 ? `Ekipmanlar (${visibleItems.length.toLocaleString('tr-TR')} / ${filteredItems.length.toLocaleString('tr-TR')})`
                 : 'Ekipman Arama'}
@@ -441,42 +450,41 @@ export function AnalyzerModule({
           </div>
 
           {!isSearchingOrFiltering ? (
-            <div className="rounded-lg border border-dashed border-[#3a404d] bg-[#15171c] px-6 py-14 text-center flex flex-col items-center justify-center">
-              <div className="inline-flex h-12 w-12 items-center justify-center rounded-lg border border-[#ff5500]/35 bg-[#ff5500]/10 text-[#ff5500] mb-3.5">
+            <div className="rounded-2xl border border-dashed border-zinc-800 bg-[#121212] px-6 py-14 text-center flex flex-col items-center justify-center">
+              <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-zinc-800 bg-[#18181B] text-[#F5E17A] mb-3.5">
                 <Search className="h-5 w-5" />
               </div>
               <h3 className="text-sm sm:text-base font-bold text-white">
                 Analiz etmek istediğiniz ekipmanı aratın
               </h3>
-              <p className="mt-1.5 max-w-sm text-xs sm:text-sm text-[#8c94a6] leading-relaxed">
+              <p className="mt-1.5 max-w-sm text-xs sm:text-sm text-zinc-400 leading-relaxed">
                 12.000+ donanım arasından marka veya model yazarak anında detaylı puan ve incelemeye ulaşın.
               </p>
-              <p className="mt-3 text-[11px] text-[#7c8494]">
-                Veya yukarıdaki <span className="text-[#cbd5e1] font-medium">Hızlı Özellik</span> filtrelerinden birini seçebilirsiniz.
+              <p className="mt-3 text-[11px] text-zinc-500">
+                Veya yukarıdaki <span className="text-zinc-200 font-medium">Hızlı Özellik</span> filtrelerinden birini seçebilirsiniz.
               </p>
             </div>
           ) : filteredItems.length === 0 ? (
-            <div className="rounded-lg border border-[#2d313a] bg-[#15171c] p-8 text-center">
-              <p className="text-sm font-semibold text-white">
-                Sonuç bulunamadı
-              </p>
-              <p className="text-xs text-[#8c94a6] mt-1">
+            <div className="rounded-2xl border border-zinc-800 bg-[#121212] p-8 text-center">
+              <p className="text-sm font-semibold text-white">Sonuç bulunamadı</p>
+              <p className="text-xs text-zinc-400 mt-1">
                 Seçili kriterlerle eşleşen ekipman bulunamadı. Arama terimini veya aktif hızlı özellikleri değiştirerek tekrar deneyin.
               </p>
               <button
                 type="button"
                 onClick={handleClearAllFilters}
-                className="mt-4 rounded-md bg-[#ff5500] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#ff6a1f] transition-colors cursor-pointer"
+                className="mt-4 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-[#0A0A0A] hover:bg-zinc-200 transition-colors cursor-pointer"
               >
                 Filtreleri Temizle
               </button>
             </div>
           ) : (
-            <div className="space-y-2">
-              <div className="space-y-1.5 max-h-[840px] lg:overflow-y-auto lg:pr-1">
+            <div className="space-y-2.5">
+              <div className="space-y-2 max-h-[840px] lg:overflow-y-auto lg:pr-1">
                 {visibleItems.map(({ item, overall }) => {
                   const isSelected = item.id === activeItem.id;
                   const fav = isFavorite(item.id);
+                  const itemCatTheme = CATEGORY_THEME[item.category];
                   return (
                     <div
                       key={item.id}
@@ -489,10 +497,11 @@ export function AnalyzerModule({
                           handleCardSelect(item.id);
                         }
                       }}
-                      className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors cursor-pointer ${
+                      style={isSelected ? { borderColor: itemCatTheme.hex } : undefined}
+                      className={`w-full text-left rounded-xl border px-3.5 py-3 transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-[#1e2128] border-[#ff5500] border-l-[3px]'
-                          : 'bg-[#15171c] border-[#2d313a] hover:border-[#4b5262] hover:bg-[#1a1d24]'
+                          ? 'bg-[#1A1A1D]'
+                          : 'bg-[#121212] border-zinc-800/80 hover:border-zinc-600 hover:bg-[#161616]'
                       }`}
                     >
                       <div className="flex items-center gap-3">
@@ -503,36 +512,40 @@ export function AnalyzerModule({
                           size="sm"
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#8c94a6]">
-                            <span className="font-semibold text-[#cbd5e1] truncate">{item.brand}</span>
-                            <span>·</span>
-                            <span>{CATEGORY_LABELS[item.category]}</span>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
+                            <span className="font-semibold text-zinc-200 truncate">{item.brand}</span>
+                            <span className="text-zinc-600">·</span>
+                            <span
+                              className={`rounded-md border px-1.5 py-0 text-[10px] font-semibold ${itemCatTheme.badgeClass}`}
+                            >
+                              {CATEGORY_LABELS[item.category]}
+                            </span>
                             {item.specs.hasRapidTrigger && (
-                              <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0 text-[10px] font-semibold text-emerald-400">
+                              <span className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0 text-[10px] font-semibold text-emerald-400">
                                 Rapid Trigger
                               </span>
                             )}
                             {item.priceSegment === 'Bütçe Dostu' && (
-                              <span className="rounded border border-sky-500/35 bg-sky-500/10 px-1.5 py-0 text-[10px] font-semibold text-sky-400">
+                              <span className="rounded-md border border-[#5CE1E6]/35 bg-[#5CE1E6]/10 px-1.5 py-0 text-[10px] font-semibold text-[#5CE1E6]">
                                 F/P
                               </span>
                             )}
                           </div>
-                          <h3 className="truncate text-sm font-semibold text-white mt-0.5">
+                          <h3 className="truncate text-sm font-bold text-white mt-0.5">
                             {item.name}
                           </h3>
                           <div className="mt-1.5 flex flex-wrap items-center gap-1 font-mono text-[11px] tabular-nums">
                             {item.specs.weightGrams && item.category === 'mouse' && (
-                              <span className="rounded border border-[#2d313a] bg-[#0f1115] px-1.5 py-0.5 text-[#cbd5e1]">
+                              <span className="rounded-md border border-zinc-800 bg-[#0A0A0A] px-1.5 py-0.5 text-zinc-300">
                                 {item.specs.weightGrams}g
                               </span>
                             )}
                             {item.specs.sensor && (
                               <span
-                                className={`rounded border px-1.5 py-0.5 truncate max-w-[140px] ${
+                                className={`rounded-md border px-1.5 py-0.5 truncate max-w-[140px] ${
                                   /3395|3950|hero 2|focus pro/i.test(item.specs.sensor)
-                                    ? 'border-emerald-500/35 bg-[#0f1115] text-emerald-300'
-                                    : 'border-[#2d313a] bg-[#0f1115] text-[#cbd5e1]'
+                                    ? 'border-emerald-500/30 bg-[#0A0A0A] text-emerald-300'
+                                    : 'border-zinc-800 bg-[#0A0A0A] text-zinc-300'
                                 }`}
                               >
                                 {item.specs.sensor.replace('PixArt ', '')}
@@ -540,10 +553,10 @@ export function AnalyzerModule({
                             )}
                             {item.specs.pollingRateHz && (
                               <span
-                                className={`rounded border px-1.5 py-0.5 ${
+                                className={`rounded-md border px-1.5 py-0.5 ${
                                   item.specs.pollingRateHz >= 4000
-                                    ? 'border-emerald-500/35 bg-[#0f1115] text-emerald-300'
-                                    : 'border-[#2d313a] bg-[#0f1115] text-[#cbd5e1]'
+                                    ? 'border-emerald-500/30 bg-[#0A0A0A] text-emerald-300'
+                                    : 'border-zinc-800 bg-[#0A0A0A] text-zinc-300'
                                 }`}
                               >
                                 {item.specs.pollingRateHz}Hz
@@ -551,19 +564,19 @@ export function AnalyzerModule({
                             )}
                             {item.specs.refreshRateHz && (
                               <span
-                                className={`rounded border px-1.5 py-0.5 ${
+                                className={`rounded-md border px-1.5 py-0.5 ${
                                   item.specs.panelType === 'WOLED' ||
                                   item.specs.panelType === 'QD-OLED' ||
                                   item.specs.refreshRateHz >= 360
-                                    ? 'border-emerald-500/35 bg-[#0f1115] text-emerald-300'
-                                    : 'border-[#2d313a] bg-[#0f1115] text-[#cbd5e1]'
+                                    ? 'border-emerald-500/30 bg-[#0A0A0A] text-emerald-300'
+                                    : 'border-zinc-800 bg-[#0A0A0A] text-zinc-300'
                                 }`}
                               >
                                 {item.specs.refreshRateHz}Hz {item.specs.panelType}
                               </span>
                             )}
                             {item.specs.driverSizeMm && (
-                              <span className="rounded border border-[#2d313a] bg-[#0f1115] px-1.5 py-0.5 text-[#cbd5e1]">
+                              <span className="rounded-md border border-zinc-800 bg-[#0A0A0A] px-1.5 py-0.5 text-zinc-300">
                                 {item.specs.driverSizeMm}mm ·{' '}
                                 {item.specs.batteryHours ? `${item.specs.batteryHours}sa` : 'Kablolu'}
                               </span>
@@ -579,13 +592,13 @@ export function AnalyzerModule({
                               onToggleFavorite(item.id);
                             }}
                             aria-label={fav ? `${item.name} favorilerden çıkar` : `${item.name} favorilere ekle`}
-                            className={`inline-flex h-8 w-8 items-center justify-center rounded border transition-colors cursor-pointer ${
+                            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
                               fav
-                                ? 'border-[#ff5500] bg-[#ff5500]/15 text-[#ff5500]'
-                                : 'border-[#2d313a] bg-[#1e2128] text-[#8c94a6] hover:border-[#4b5262] hover:text-white'
+                                ? 'border-[#FF6B8B]/60 bg-[#FF6B8B]/15 text-[#FF6B8B]'
+                                : 'border-zinc-800 bg-[#161616] text-zinc-500 hover:border-zinc-600 hover:text-white'
                             }`}
                           >
-                            <Heart className={`h-3.5 w-3.5 ${fav ? 'fill-[#ff5500]' : ''}`} />
+                            <Heart className={`h-3.5 w-3.5 ${fav ? 'fill-[#FF6B8B]' : ''}`} />
                           </button>
                         </div>
                       </div>
@@ -598,9 +611,9 @@ export function AnalyzerModule({
                 <button
                   type="button"
                   onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
-                  className="w-full flex items-center justify-center gap-1.5 rounded-md border border-[#2d313a] bg-[#15171c] px-4 py-2.5 text-xs font-semibold text-white hover:border-[#ff5500] hover:bg-[#1e2128] transition-colors cursor-pointer font-mono tabular-nums"
+                  className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-[#121212] px-4 py-2.5 text-xs font-semibold text-white hover:border-zinc-500 hover:bg-[#161616] transition-colors cursor-pointer font-mono tabular-nums"
                 >
-                  <ChevronDown className="h-4 w-4 text-[#ff5500]" />
+                  <ChevronDown className="h-4 w-4 text-zinc-300" />
                   <span>
                     Daha Fazla Göster (+{Math.min(PAGE_SIZE, remainingCount)}) · {remainingCount.toLocaleString('tr-TR')} kaldı
                   </span>
@@ -612,10 +625,10 @@ export function AnalyzerModule({
 
         {/* Right: Detailed Hardware Analysis Sheet */}
         <div ref={detailRef} className="lg:col-span-7">
-          <div className="rounded-lg border border-[#2d313a] bg-[#15171c]">
+          <div className="rounded-2xl border border-zinc-800/80 bg-[#121212]">
             {/* Header Block */}
-            <div className="border-b border-[#2d313a] p-5">
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <div className="border-b border-zinc-800/80 p-5 sm:p-6">
+              <div className="flex flex-col 2xl:flex-row 2xl:items-start justify-between gap-4">
                 <div className="flex items-start gap-3.5 min-w-0">
                   <EquipmentArtwork
                     category={activeItem.category}
@@ -625,20 +638,22 @@ export function AnalyzerModule({
                   />
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                      <span className="rounded border border-[#2d313a] bg-[#1e2128] px-2 py-0.5 font-semibold text-white">
+                      <span className="rounded-lg border border-zinc-800 bg-[#18181B] px-2.5 py-0.5 font-semibold text-white">
                         {activeItem.brand}
                       </span>
-                      <span className="rounded border border-[#2d313a] bg-[#1e2128] px-2 py-0.5 text-[#a9b1c1]">
+                      <span
+                        className={`rounded-lg border px-2.5 py-0.5 font-semibold ${activeCatTheme.badgeClass}`}
+                      >
                         {CATEGORY_LABELS[activeItem.category]}
                       </span>
-                      <span className="rounded border border-[#2d313a] bg-[#1e2128] px-2 py-0.5 text-[#9aa1b0]">
+                      <span className="rounded-lg border border-zinc-800 bg-[#18181B] px-2.5 py-0.5 text-zinc-400">
                         {activeItem.priceSegment}
                       </span>
                     </div>
-                    <h1 className="mt-1.5 text-xl sm:text-2xl font-bold tracking-tight text-white">
+                    <h1 className="mt-2 text-xl sm:text-2xl font-extrabold tracking-tight text-white">
                       {activeItem.name}
                     </h1>
-                    <p className="mt-1 text-xs sm:text-sm text-[#a9b1c1] leading-relaxed">
+                    <p className="mt-1 text-xs sm:text-sm text-zinc-400 leading-relaxed">
                       {activeItem.tagline}
                     </p>
                   </div>
@@ -646,52 +661,50 @@ export function AnalyzerModule({
 
                 {/* High-Contrast Numeric Score Tile, F/P Score Badge & Estimated TR Market Price Box */}
                 <div className="flex flex-wrap items-stretch sm:items-center gap-2.5 shrink-0">
-                  <div className="flex flex-col justify-center rounded-md border border-[#2d313a] bg-[#1e2128] px-3 py-2 text-left sm:text-right">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8c94a6]">
+                  <div className="flex flex-col justify-center rounded-xl border border-zinc-800 bg-[#161616] px-3.5 py-2 text-left sm:text-right">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                       Ort. Piyasa Fiyatı
                     </span>
                     <span className="mt-0.5 font-mono text-sm sm:text-base font-bold text-white tabular-nums whitespace-nowrap">
                       {getEstimatedPriceTR(activeItem)}
                     </span>
-                    <span className="text-[10px] text-[#7c8494]">
-                      Tahmini ortalama
-                    </span>
+                    <span className="text-[10px] text-zinc-500">Tahmini ortalama</span>
                   </div>
 
                   <div
-                    className={`flex flex-col justify-center rounded-md border px-3 py-2 text-center ${activeValueStyling.bgClass} ${activeValueStyling.borderClass}`}
+                    className={`flex flex-col justify-center rounded-xl border px-3.5 py-2 text-center ${activeValueStyling.bgClass} ${activeValueStyling.borderClass}`}
                   >
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#cbd5e1]">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-300">
                       F/P Skoru
                     </span>
                     <span
                       className={`mt-0.5 font-mono text-base sm:text-lg font-extrabold tabular-nums leading-tight ${activeValueStyling.colorClass}`}
                     >
                       {activeValueScore.toFixed(1)}
-                      <span className="text-[11px] font-semibold text-[#8c94a6]">/10</span>
+                      <span className="text-[11px] font-semibold text-zinc-500">/10</span>
                     </span>
-                    <span className="text-[10px] text-[#9aa1b0]">Fiyat/Perf.</span>
+                    <span className="text-[10px] text-zinc-400">Fiyat/Perf.</span>
                   </div>
 
                   <div className="flex sm:flex-col items-center sm:items-end justify-center gap-2">
-                    <ScoreRing result={activeScore} size="lg" />
+                    <ScoreRing result={activeScore} size="lg" accentHex={activeCatTheme.hex} />
                     <div className="text-left sm:text-right">
                       <div className={`text-xs font-bold ${activeScore.colorClass}`}>
                         {activeScore.tier}
                       </div>
-                      <div className="text-[11px] text-[#8c94a6]">Genel Performans</div>
+                      <div className="text-[11px] text-zinc-500">Genel Performans</div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Technical Highlight Chips + Favorite & Orange Primary CTA */}
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-3.5 border-t border-[#2d313a]">
+              {/* Technical Highlight Chips + Favorite & Primary CTA */}
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-zinc-800/80">
                 <div className="flex flex-wrap gap-1.5">
                   {activeItem.highlights.map((h) => (
                     <span
                       key={h}
-                      className={`rounded border px-2 py-0.5 text-xs font-medium font-mono tabular-nums ${getHighlightChipClass(h)}`}
+                      className={`rounded-lg border px-2.5 py-0.5 text-xs font-medium font-mono tabular-nums ${getHighlightChipClass(h)}`}
                     >
                       <SpecTooltipText text={h} />
                     </span>
@@ -702,15 +715,15 @@ export function AnalyzerModule({
                     type="button"
                     onClick={() => onToggleFavorite(activeItem.id)}
                     aria-label={isFavorite(activeItem.id) ? 'Favorilerden çıkar' : 'Favorilere ekle'}
-                    className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
                       isFavorite(activeItem.id)
-                        ? 'border-[#ff5500] bg-[#ff5500]/15 text-[#ff7733]'
-                        : 'border-[#2d313a] bg-[#1e2128] text-[#cbd5e1] hover:border-[#4b5262] hover:text-white'
+                        ? 'border-[#FF6B8B]/60 bg-[#FF6B8B]/15 text-[#FF6B8B]'
+                        : 'border-zinc-800 bg-[#161616] text-zinc-300 hover:border-zinc-600 hover:text-white'
                     }`}
                   >
                     <Heart
                       className={`h-3.5 w-3.5 ${
-                        isFavorite(activeItem.id) ? 'fill-[#ff5500] text-[#ff5500]' : ''
+                        isFavorite(activeItem.id) ? 'fill-[#FF6B8B] text-[#FF6B8B]' : ''
                       }`}
                     />
                     <span>{isFavorite(activeItem.id) ? 'Favoride' : 'Favori'}</span>
@@ -719,7 +732,7 @@ export function AnalyzerModule({
                   <button
                     type="button"
                     onClick={() => onCompareWithItem(activeItem)}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-[#ff5500] px-4 py-2 text-xs font-bold text-white hover:bg-[#ff6a1f] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-[#0A0A0A] hover:bg-zinc-200 transition-colors cursor-pointer"
                   >
                     <GitCompareArrows className="h-3.5 w-3.5" />
                     <span>VS Ekranında Kıyasla</span>
@@ -729,39 +742,43 @@ export function AnalyzerModule({
             </div>
 
             {/* Body Sections */}
-            <div className="p-5 space-y-6">
+            <div className="p-5 sm:p-6 space-y-6">
               {/* Sub-Scores */}
               <div>
-                <div className="flex items-center justify-between mb-3">
-                  <h2 className="border-l-[3px] border-[#ff5500] pl-2.5 text-sm font-bold text-white">
-                    Alt Kırılım Performans Puanları
+                <div className="flex items-center justify-between mb-3.5">
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: activeCatTheme.hex }}
+                    />
+                    <span>Alt Kırılım Performans Puanları</span>
                   </h2>
-                  <span className="text-[11px] text-[#7c8494]">10 üzerinden standart donanım ağırlıkları</span>
+                  <span className="text-[11px] text-zinc-500">10 üzerinden standart donanım ağırlıkları</span>
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {activeScore.subScores.map((sub) => {
                     const st = getScoreStyling(sub.score);
                     return (
                       <div
                         key={sub.key}
-                        className="rounded-md border border-[#2d313a] bg-[#1e2128] px-3.5 py-3"
+                        className="rounded-xl border border-zinc-800/80 bg-[#161616] px-4 py-3"
                       >
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <div className="flex items-center justify-between gap-2 mb-2">
                           <div className="flex items-center gap-2 min-w-0">
                             <span className="text-xs sm:text-sm font-semibold text-white">
                               <SpecTooltipText text={sub.label} />
                             </span>
-                            <span className="rounded border border-[#2d313a] bg-[#15171c] px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-[#9aa1b0] shrink-0">
+                            <span className="rounded-md border border-zinc-800 bg-[#111111] px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-zinc-400 shrink-0">
                               %{sub.weight}
                             </span>
                           </div>
                           <span className={`font-mono text-sm font-bold tabular-nums shrink-0 ${st.colorClass}`}>
-                            {sub.score.toFixed(1)} <span className="text-[11px] text-[#7c8494]">/10</span>
+                            {sub.score.toFixed(1)} <span className="text-[11px] text-zinc-500">/10</span>
                           </span>
                         </div>
-                        <ScoreBar score={sub.score} />
-                        <p className="mt-1.5 text-[11px] text-[#8c94a6] font-mono">
+                        <ScoreBar score={sub.score} accentHex={activeCatTheme.hex} />
+                        <p className="mt-2 text-[11px] text-zinc-400 font-mono">
                           <SpecTooltipText text={sub.note} />
                         </p>
                       </div>
@@ -771,23 +788,21 @@ export function AnalyzerModule({
               </div>
 
               {/* Overall Verdict + Pros / Cons */}
-              <div className="rounded-md border border-[#2d313a] bg-[#1e2128] p-4 space-y-3">
+              <div className="rounded-xl border border-zinc-800/80 bg-[#161616] p-4 sm:p-5 space-y-3.5">
                 <div>
-                  <h3 className="border-l-[3px] border-[#ff5500] pl-2.5 text-sm font-bold text-white">
-                    Genel Performans Değerlendirmesi
-                  </h3>
-                  <p className="mt-1.5 text-xs sm:text-sm text-[#e2e8f0] leading-relaxed">
+                  <h3 className="text-sm font-bold text-white">Genel Performans Değerlendirmesi</h3>
+                  <p className="mt-1.5 text-xs sm:text-sm text-zinc-300 leading-relaxed">
                     {activeScore.verdict}
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#2d313a]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3.5 border-t border-zinc-800/80">
                   <div className="space-y-1.5">
                     <div className="text-xs font-bold uppercase tracking-wider text-emerald-400">
                       Öne Çıkan Artılar
                     </div>
                     {activeScore.pros.map((pro) => (
-                      <div key={pro} className="flex items-start gap-2 text-xs text-[#e2e8f0]">
+                      <div key={pro} className="flex items-start gap-2 text-xs text-zinc-200">
                         <span className="font-mono font-bold text-emerald-400 shrink-0">+</span>
                         <span>{pro}</span>
                       </div>
@@ -798,7 +813,7 @@ export function AnalyzerModule({
                       Dikkat Edilmesi Gerekenler
                     </div>
                     {activeScore.cons.map((con) => (
-                      <div key={con} className="flex items-start gap-2 text-xs text-[#a9b1c1]">
+                      <div key={con} className="flex items-start gap-2 text-xs text-zinc-400">
                         <span className="font-mono font-bold text-amber-400 shrink-0">−</span>
                         <span>{con}</span>
                       </div>
@@ -809,16 +824,20 @@ export function AnalyzerModule({
 
               {/* Technical Specifications Grid */}
               <div>
-                <h3 className="border-l-[3px] border-[#ff5500] pl-2.5 text-sm font-bold text-white mb-3">
-                  Teknik Özellikler
+                <h3 className="flex items-center gap-2 text-sm font-bold text-white mb-3">
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: activeCatTheme.hex }}
+                  />
+                  <span>Teknik Özellikler</span>
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {getTechnicalSpecPairs(activeItem).map((spec) => (
                     <div
                       key={spec.label}
-                      className="flex items-center justify-between gap-3 rounded-md border border-[#2d313a] bg-[#1e2128] px-3.5 py-2.5"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800/80 bg-[#161616] px-3.5 py-2.5"
                     >
-                      <span className="text-xs text-[#8c94a6]">
+                      <span className="text-xs text-zinc-400">
                         <SpecTooltipText text={spec.label} />
                       </span>
                       <span
@@ -834,28 +853,29 @@ export function AnalyzerModule({
               </div>
 
               {/* Live Price Search & Turkish Retailer Purchase Links */}
-              <div className="border-t border-[#2d313a] pt-5">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <h3 className="border-l-[3px] border-[#ff5500] pl-2.5 text-sm font-bold text-white flex items-center gap-2">
-                    <ShoppingBag className="h-4 w-4 text-[#ff5500]" />
+              <div className="border-t border-zinc-800/80 pt-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <ShoppingBag className="h-4 w-4" style={{ color: activeCatTheme.hex }} />
                     <span>Güncel Fiyatlar &amp; Satın Al</span>
                   </h3>
-                  <span className="text-[11px] text-[#7c8494]">
+                  <span className="text-[11px] text-zinc-500">
                     Yeni sekmede güncel Türkiye mağaza araması açılır
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                   {getPurchaseLinksTR(activeItem.name).map((store) => (
                     <a
                       key={store.id}
                       href={store.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className={`group flex items-center justify-between gap-3 rounded-md border px-3.5 py-2.5 transition-colors ${
+                      style={store.featured ? { borderColor: `${activeCatTheme.hex}80` } : undefined}
+                      className={`group flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition-colors ${
                         store.featured
-                          ? 'border-[#ff5500]/60 bg-[#ff5500]/12 hover:bg-[#ff5500]/20 hover:border-[#ff5500]'
-                          : 'border-[#2d313a] bg-[#1e2128] hover:border-[#ff5500] hover:bg-[#232730]'
+                          ? 'bg-[#1A1A1D] hover:bg-[#222226]'
+                          : 'border-zinc-800 bg-[#161616] hover:border-zinc-600 hover:bg-[#1C1C1F]'
                       }`}
                     >
                       <div className="min-w-0">
@@ -864,22 +884,19 @@ export function AnalyzerModule({
                             {store.name}
                           </span>
                           {store.featured && (
-                            <span className="rounded bg-[#ff5500] px-1.5 py-0 text-[9px] font-bold uppercase tracking-wider text-white shrink-0">
+                            <span
+                              style={{ backgroundColor: activeCatTheme.hex }}
+                              className="rounded-md px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-[#0A0A0A] shrink-0"
+                            >
                               Karşılaştır
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-[#8c94a6] truncate mt-0.5">
+                        <p className="text-[11px] text-zinc-400 truncate mt-0.5">
                           {store.subtitle}
                         </p>
                       </div>
-                      <ExternalLink
-                        className={`h-4 w-4 shrink-0 transition-colors ${
-                          store.featured
-                            ? 'text-[#ff7733] group-hover:text-white'
-                            : 'text-[#8c94a6] group-hover:text-[#ff5500]'
-                        }`}
-                      />
+                      <ExternalLink className="h-4 w-4 shrink-0 text-zinc-400 group-hover:text-white transition-colors" />
                     </a>
                   ))}
                 </div>
