@@ -81,9 +81,6 @@ export function Sidebar({
 
         {/* Primary Navigation Links */}
         <nav aria-label="Ana menü" className="space-y-1">
-          <div className="px-2.5 pb-2 text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
-            Menü
-          </div>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
