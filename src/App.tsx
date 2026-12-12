@@ -236,7 +236,6 @@ export default function App() {
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
         <TopBar
           equipmentList={equipmentList}
-          categoryTotals={categoryTotals}
           favoritesCount={favoritesCount}
           onOpenMobileMenu={() => setIsMobileSidebarOpen(true)}
           onOpenFavorites={() => setIsFavoritesOpen(true)}
@@ -307,20 +306,6 @@ export default function App() {
             />
           )}
         </main>
-
-        <footer className="border-t border-zinc-800/80 bg-[#0A0A0A] py-4">
-          <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-500">
-            <div>
-              <span className="font-bold text-white">
-                GEARLAB <span className="text-zinc-400">TR</span>
-              </span>{' '}
-              — Oyuncu Ekipman Analiz &amp; Karşılaştırma Veritabanı
-            </div>
-            <div className="font-mono tabular-nums text-zinc-400">
-              {categoryTotals.all.toLocaleString('tr-TR')} Donanım ({categoryTotals.mouse.toLocaleString('tr-TR')} Mouse · {categoryTotals.keyboard.toLocaleString('tr-TR')} Klavye · {categoryTotals.headset.toLocaleString('tr-TR')} Kulaklık · {categoryTotals.monitor.toLocaleString('tr-TR')} Monitör)
-            </div>
-          </div>
-        </footer>
       </div>
 
       <FavoritesDrawer

@@ -1,7 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Heart, Menu, Search, X } from 'lucide-react';
 import type { BaseEquipment } from '../types';
-import { CATEGORY_THEME } from '../utils/categoryTheme';
 import { CATEGORY_LABELS, calculateFastOverallScore } from '../utils/scoringEngine';
 import {
   getNormalizedEquipmentName,
@@ -12,17 +11,8 @@ import {
 import { EquipmentArtwork } from './EquipmentArtwork';
 import { ScorePill } from './ScoreBadge';
 
-export interface CategoryTotals {
-  all: number;
-  mouse: number;
-  keyboard: number;
-  headset: number;
-  monitor: number;
-}
-
 interface TopBarProps {
   equipmentList: BaseEquipment[];
-  categoryTotals: CategoryTotals;
   favoritesCount: number;
   onOpenMobileMenu: () => void;
   onOpenFavorites: () => void;
@@ -33,7 +23,6 @@ const MAX_SUGGESTIONS = 7;
 
 export function TopBar({
   equipmentList,
-  categoryTotals,
   favoritesCount,
   onOpenMobileMenu,
   onOpenFavorites,
@@ -137,21 +126,12 @@ export function TopBar({
     }
   };
 
-  const metrics = [
-    { label: 'Toplam Donanım', value: categoryTotals.all, dotHex: null as string | null },
-    { label: 'Mouse', value: categoryTotals.mouse, dotHex: CATEGORY_THEME.mouse.hex },
-    { label: 'Klavye', value: categoryTotals.keyboard, dotHex: CATEGORY_THEME.keyboard.hex },
-    { label: 'Kulaklık', value: categoryTotals.headset, dotHex: CATEGORY_THEME.headset.hex },
-    { label: 'Monitör', value: categoryTotals.monitor, dotHex: CATEGORY_THEME.monitor.hex },
-  ];
-
   return (
     <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#080808]/95 backdrop-blur-sm">
-      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 py-3.5 space-y-3">
-        {/* Top Row: Mobile Brand/Menu + Metrics Strip (Desktop) + Quick Search & Favorites */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Mobile Header Controls (<lg) */}
-          <div className="flex items-center gap-2 lg:hidden">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 py-3.5">
+        <div className="flex items-center justify-between lg:justify-end gap-3">
+          {/* Mobile Menu Trigger (<lg) */}
+          <div className="flex items-center lg:hidden shrink-0">
             <button
               type="button"
               onClick={onOpenMobileMenu}
@@ -162,32 +142,9 @@ export function TopBar({
             </button>
           </div>
 
-          {/* Desktop 5-Metric Strip with Vertical Dividers */}
-          <div className="hidden lg:flex items-center">
-            {metrics.map((metric, idx) => (
-              <div
-                key={metric.label}
-                className={`${idx > 0 ? 'border-l border-zinc-800 pl-5 ml-5' : ''}`}
-              >
-                <div className="font-mono text-lg xl:text-xl font-bold tabular-nums text-white leading-none">
-                  {metric.value.toLocaleString('tr-TR')}
-                </div>
-                <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-zinc-400 leading-none">
-                  {metric.dotHex && (
-                    <span
-                      className="h-1.5 w-1.5 rounded-full shrink-0"
-                      style={{ backgroundColor: metric.dotHex }}
-                    />
-                  )}
-                  <span>{metric.label}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-
           {/* Right Controls: Quick Search + Compact Favorites Trigger */}
-          <div className="flex items-center gap-2 flex-1 lg:flex-initial justify-end max-w-md">
-            <div ref={searchBoxRef} className="relative flex-1 lg:w-72 xl:w-80">
+          <div className="flex items-center gap-2.5 flex-1 lg:flex-initial justify-end max-w-xl">
+            <div ref={searchBoxRef} className="relative flex-1 lg:w-96 xl:w-[420px]">
               <form onSubmit={handleSubmit}>
                 <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-500" />
                 <input
@@ -306,29 +263,6 @@ export function TopBar({
               </span>
             </button>
           </div>
-        </div>
-
-        {/* Mobile/Tablet Compact Metrics Strip (<lg) */}
-        <div className="flex lg:hidden items-center overflow-x-auto pb-0.5 -mx-1 px-1">
-          {metrics.map((metric, idx) => (
-            <div
-              key={metric.label}
-              className={`shrink-0 ${idx > 0 ? 'border-l border-zinc-800 pl-3.5 ml-3.5' : ''}`}
-            >
-              <div className="font-mono text-sm font-bold tabular-nums text-white leading-none">
-                {metric.value.toLocaleString('tr-TR')}
-              </div>
-              <div className="mt-1 flex items-center gap-1 text-[10px] text-zinc-400 leading-none">
-                {metric.dotHex && (
-                  <span
-                    className="h-1.5 w-1.5 rounded-full shrink-0"
-                    style={{ backgroundColor: metric.dotHex }}
-                  />
-                )}
-                <span>{metric.label}</span>
-              </div>
-            </div>
-          ))}
         </div>
       </div>
     </header>
